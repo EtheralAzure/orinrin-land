@@ -695,3 +695,296 @@
         ENDIF
     ENDIF
     RETURN 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;COM304 - 帮忙干活
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;阿燐专用覆写。沿用本体前置检查及后续EXTRASOURCE分发
+;==================================================
+@M_KOJO_AME_OVERRIDE_COM_K36_304
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_KIND
+    #DIM DYNAMIC WORK_SKILL
+    #DIM DYNAMIC WORK_EXP
+    #DIM DYNAMIC HELP_AMOUNT
+    WORK_KIND = CFLAG:TARGET:JOB_TYPE_AMER
+    SIF TCVAR:TARGET:JOB_HELP_MODE_AMER == 1 || BASE:TARGET:WORK_REMAINING_AMER <= 0
+        RETURN 0
+    SIF QOL_TIMESTOP_IS_ACTIVE() && GROUPMATCH(WORK_KIND, JOB_会話, JOB_遊び)
+        RETURN 0
+    IF TFLAG:KOJO_COM_RESULT_AMER == -2
+        TFLAG:COM_BRANCH_AMER = -1
+        RETURN 0
+    ENDIF
+    ;--------------------------------------------------
+    ;WORK_EXP按工种选择玩家经验下标。家事沿用本体的清扫判定和调合经验
+    ;宴会与其他特殊工种交回本体
+    ;--------------------------------------------------
+    SELECTCASE WORK_KIND
+        CASE JOB_清掃, JOB_家事
+            WORK_SKILL = ABL:MASTER:CLEANING_AMER
+            WORK_EXP = CLEANINGXP_AMER
+            SIF WORK_KIND == JOB_家事
+                WORK_EXP = ALCHEMYXP_AMER
+        CASE JOB_会話, JOB_商売, JOB_お酒
+            WORK_SKILL = ABL:MASTER:DICTION_AMER
+            WORK_EXP = CONVERSATIONXP_AMER
+        CASE JOB_戦闘
+            WORK_SKILL = ABL:MASTER:POWER_AMER
+            WORK_EXP = BATTLEXP_AMER
+        CASE JOB_教養
+            WORK_SKILL = ABL:MASTER:SCHOLARSHIP_AMER
+            WORK_EXP = STUDYXP_AMER
+        CASE JOB_料理
+            WORK_SKILL = ABL:MASTER:COOKERY_AMER
+            WORK_EXP = COOKINGXP_AMER
+        CASE JOB_音楽
+            WORK_SKILL = ABL:MASTER:VIRTUOSITY_AMER
+            WORK_EXP = MUSICXP_AMER
+        CASE JOB_採集
+            WORK_SKILL = TALENT:MASTER:GATHERING_AMER
+            WORK_EXP = GATHERINGXP_AMER
+        CASE JOB_釣り
+            WORK_SKILL = TALENT:MASTER:FISHING_AMER
+            WORK_EXP = FISHINGXP_AMER
+        CASE JOB_調合
+            WORK_SKILL = TALENT:MASTER:ALCHEMY_AMER
+            WORK_EXP = ALCHEMYXP_AMER
+        CASE JOB_遊び
+            ;--------------------------------------------------
+            ;玩耍没有对应技能，本体在此一并结算判定、经验、进度及报酬
+            ;--------------------------------------------------
+            CALL JOB_EFFICIENCY(WORK_KIND)
+        CASEELSE
+            RETURN 安全失败值
+    ENDSELECT
+
+    IF WORK_KIND != JOB_遊び
+        CALL CARD_APPLY_WORK_BONUS(WORK_SKILL, WORK_KIND)
+        WORK_SKILL = MAX(0, WORK_SKILL)
+        CALL AME36_COM304_ROLL(WORK_SKILL)
+        SIF TFLAG:COM_BRANCH_AMER == 1
+            EXP:MASTER:WORK_EXP ++
+        IF GROUPMATCH(WORK_EXP, CLEANINGXP_AMER, CONVERSATIONXP_AMER, BATTLEXP_AMER, STUDYXP_AMER)
+            SIF !RAND:4
+                EXP:MASTER:WORK_EXP ++
+        ELSE
+            EXP:MASTER:WORK_EXP ++
+        ENDIF
+
+        HELP_AMOUNT = AME36_COM304_AMOUNT(WORK_SKILL, TFLAG:COM_BRANCH_AMER, 85 + RAND:16 + RAND:16)
+        IF TCVAR:TARGET:JOB_HELP_MODE_AMER == 2
+            SIF QOL_TIMESTOP_IS_ACTIVE()
+                HELP_AMOUNT /= 5
+        ELSE
+            IF CFLAG:TARGET:BANQUET_PARTICIPATION_AMER && HELP_AMOUNT > BASE:TARGET:WORK_REMAINING_AMER
+                BASE:TARGET:WORK_REMAINING_AMER = 1
+            ELSE
+                BASE:TARGET:WORK_REMAINING_AMER = MAX(0, BASE:TARGET:WORK_REMAINING_AMER - HELP_AMOUNT)
+            ENDIF
+        ENDIF
+        TCVAR:MASTER:JOB_HELP_AMER += HELP_AMOUNT * TCVAR:TARGET:JOB_PAY_AMER
+        TCVAR:TARGET:JOB_HELP_AMER += HELP_AMOUNT
+        PRINTFORML 这次帮忙完成的工作量{HELP_AMOUNT}
+    ENDIF
+
+    IF QOL_TIMESTOP_IS_ACTIVE()
+        IF BASE:TARGET:WORK_REMAINING_AMER <= 0
+            PRINTFORML 已经完成了%CALLNAME:TARGET%交付的工作
+            BASE:MASTER:TSP_AMER -= 10
+            RETURN 0
+        ENDIF
+        BASE:MASTER:TSP_AMER -= 200
+    ELSE
+        CALL AME36_COM304_COST(WORK_KIND)
+        CALL AME36_COM304_BASE_SOURCE
+    ENDIF
+    SIF WORK_KIND == JOB_清掃 && AT_HOME(MASTER)
+        CALL AME36_COM304_CLEAN
+    RETURN 1
+
+;==================================================
+;沿用JOB_EFFICIENCY的普通、强制成功和强制失败判定
+;==================================================
+@AME36_COM304_ROLL(WORK_SKILL)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_SKILL
+    #DIM DYNAMIC MAGIC_BONUS
+    #DIM DYNAMIC WORK_ROLL
+    IF TFLAG:KOJO_COM_RESULT_AMER == -1
+        TFLAG:COM_BRANCH_AMER = -1
+        TFLAG:TRUST_CHANGE_AMER = -2
+        RETURN 0
+    ENDIF
+    WORK_ROLL = RAND:100
+    SIF MAGIC_DLC_大成功相关
+        MAGIC_BONUS = MAGIC_SuccessRate(TARGET) / 20
+    IF WORK_ROLL <= 10 + WORK_SKILL * 2 + MAGIC_BONUS
+        TFLAG:COM_BRANCH_AMER = 1
+        TFLAG:TRUST_CHANGE_AMER = 2
+    ELSEIF TFLAG:KOJO_COM_RESULT_AMER == 0 && WORK_ROLL >= 75 + WORK_SKILL * 5 + MAGIC_BONUS
+        TFLAG:COM_BRANCH_AMER = -1
+        TFLAG:TRUST_CHANGE_AMER = -1
+    ELSE
+        TFLAG:COM_BRANCH_AMER = 0
+        TFLAG:TRUST_CHANGE_AMER = 0
+    ENDIF
+    RETURN 0
+
+;==================================================
+;半小时帮工量。每小时曲线乘成败倍率（十分制）和波动百分比，最后四舍五入
+;==================================================
+@AME36_COM304_AMOUNT(WORK_SKILL, WORK_OUTCOME, WORK_PERCENT)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    #DIM DYNAMIC WORK_SKILL
+    #DIM DYNAMIC WORK_OUTCOME
+    #DIM DYNAMIC WORK_PERCENT
+    #DIM DYNAMIC HOURLY_AMOUNT
+    #DIM DYNAMIC OUTCOME_RATE
+    HOURLY_AMOUNT = 15 * WORK_SKILL * WORK_SKILL + 27 * WORK_SKILL + 4
+    SELECTCASE WORK_OUTCOME
+        CASE -1
+            OUTCOME_RATE = 1
+        CASE 0
+            OUTCOME_RATE = 10
+        CASE 1
+            OUTCOME_RATE = 20
+        CASEELSE
+            RETURNF 0
+    ENDSELECT
+    RETURNF (HOURLY_AMOUNT * OUTCOME_RATE * WORK_PERCENT + 1000) / 2000
+
+;==================================================
+;普通帮工基础耗时30分钟。清扫原为半小时，其余工种按原消耗折半
+;==================================================
+@AME36_COM304_COST(WORK_KIND)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_KIND
+    TIME:MINUTES_AMER += 30
+    IF WORK_KIND == JOB_清掃
+        DOWNBASE:TARGET:SP_AMER += 10
+    ELSE
+        DOWNBASE:TARGET:SP_AMER += 5
+    ENDIF
+    SELECTCASE WORK_KIND
+        CASE JOB_清掃
+            DOWNBASE:MASTER:HP_AMER += 150
+            DOWNBASE:MASTER:SP_AMER += 100
+            SIF TALENT:MASTER:CLEANING_ADDI_AMER
+                DOWNBASE:MASTER:SP_AMER -= 50
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_清扫
+        CASE JOB_会話, JOB_お酒
+            DOWNBASE:MASTER:HP_AMER += 25
+            DOWNBASE:MASTER:SP_AMER += 75
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_话术
+        CASE JOB_戦闘
+            DOWNBASE:MASTER:HP_AMER += 125
+            DOWNBASE:MASTER:SP_AMER += 25
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_战斗
+        CASE JOB_教養
+            DOWNBASE:MASTER:HP_AMER += 25
+            DOWNBASE:MASTER:SP_AMER += 125
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_教养
+        CASE JOB_料理, JOB_家事
+            DOWNBASE:MASTER:HP_AMER += 75
+            DOWNBASE:MASTER:SP_AMER += 75
+            SIF WORK_KIND == JOB_家事
+                DOWNBASE:MASTER:SP_AMER -= 25
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_料理
+        CASE JOB_音楽, JOB_遊び
+            DOWNBASE:MASTER:HP_AMER += 100
+            DOWNBASE:MASTER:SP_AMER += 50
+            SIF WORK_KIND == JOB_音楽
+                M_TFLAG:TIME_FACTOR_AMER = TimeFactor_音乐
+        CASE JOB_商売
+            DOWNBASE:MASTER:HP_AMER += 75
+            DOWNBASE:MASTER:SP_AMER += 75
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_话术
+        CASE JOB_採集
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_采集
+        CASE JOB_釣り
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_钓鱼
+        CASE JOB_調合
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_调合
+    ENDSELECT
+    RETURN 0
+
+;==================================================
+;保留本体COM304的基础来源和信赖处理，后续口上修正仍由本体分发
+;==================================================
+@AME36_COM304_BASE_SOURCE
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    TFLAG:TRUST_CHANGE_AMER += 5
+    ;--------------------------------------------------
+    ;TFLAG索引91：情绪上升抑制
+    ;--------------------------------------------------
+    TFLAG:91 = 1
+    SOURCE:SJOY_AMER = 300
+    IF ABL:OBEDIENCE_AMER <= 1
+        SOURCE:SJOY_AMER += (ABL:OBEDIENCE_AMER * 50)
+    ELSEIF ABL:OBEDIENCE_AMER <= 3
+        SOURCE:SJOY_AMER += 100 + (ABL:OBEDIENCE_AMER * 40)
+    ELSEIF ABL:OBEDIENCE_AMER <= 5
+        SOURCE:SJOY_AMER += 200 + (ABL:OBEDIENCE_AMER * 50)
+    ELSEIF ABL:OBEDIENCE_AMER <= 8
+        SOURCE:SJOY_AMER += 400 + (ABL:OBEDIENCE_AMER * 70)
+    ELSEIF ABL:OBEDIENCE_AMER <= 11
+        SOURCE:SJOY_AMER += 500 + (ABL:OBEDIENCE_AMER * 60)
+    ELSE
+        SOURCE:SJOY_AMER += 800 + (ABL:OBEDIENCE_AMER * 40)
+    ENDIF
+    IF ABL:INTIMACY_AMER <= 1
+        SOURCE:SJOY_AMER += 70 + (ABL:INTIMACY_AMER * 50)
+    ELSEIF ABL:INTIMACY_AMER <= 3
+        SOURCE:SJOY_AMER += 120 + (ABL:INTIMACY_AMER * 50)
+    ELSEIF ABL:INTIMACY_AMER <= 5
+        SOURCE:SJOY_AMER += 200 + (ABL:INTIMACY_AMER * 50)
+    ELSEIF ABL:INTIMACY_AMER <= 8
+        SOURCE:SJOY_AMER += 500 + (ABL:INTIMACY_AMER * 40)
+    ELSEIF ABL:INTIMACY_AMER <= 11
+        SOURCE:SJOY_AMER += 800 + (ABL:INTIMACY_AMER * 40)
+    ELSE
+        SOURCE:SJOY_AMER += 1200 + (ABL:INTIMACY_AMER * 30)
+    ENDIF
+    IF CFLAG:FAVOR_AMER <= 500
+        SOURCE:SJOY_AMER += CFLAG:FAVOR_AMER
+    ELSEIF CFLAG:FAVOR_AMER <= 5000
+        SOURCE:SJOY_AMER += 500 + (CFLAG:FAVOR_AMER - 500) / 3
+    ELSE
+        SOURCE:SJOY_AMER += 2000 + (CFLAG:FAVOR_AMER - 5000) / 5
+    ENDIF
+    SIF SOURCE:SJOY_AMER < 0
+        SOURCE:SJOY_AMER = 0
+    SOURCE:SPASSIVITY_AMER = 230 + 80 * ABL:OBEDIENCE_AMER
+    ;--------------------------------------------------
+    ;ABL索引16：施虐属性，现有别名未启用
+    ;--------------------------------------------------
+    SOURCE:SCONQUEST_AMER = 150 + 200 * ABL:16
+    RETURN 0
+
+;==================================================
+;沿用本体在据点帮忙清扫时对当前房间的清洁效果
+;==================================================
+@AME36_COM304_CLEAN
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC CLEAN_POWER
+    #DIM DYNAMIC CLEAN_BONUS
+    CLEAN_POWER = 2 + ABL:MASTER:CLEANING_AMER + 3 * TALENT:MASTER:CLEANING_ADDI_AMER
+    ;--------------------------------------------------
+    ;ITEM索引907：特制竹帚，等级1至3分别增加2至4
+    ;--------------------------------------------------
+    SIF INRANGE(ITEM:907, 1, 3)
+        CLEAN_POWER += ITEM:907 + 1
+    CALL CARD_APPLY_CLEAN_BONUS(CLEAN_BONUS)
+    CLEAN_POWER = (CLEAN_POWER + CLEAN_BONUS) * (5 - TALENT:MASTER:FILTH_TOLERANCE_AMER) / 5
+    YOGORE:(CFLAG:MASTER:LOCATION_AMER) /= MAX(1, CLEAN_POWER)
+    RETURN 0
