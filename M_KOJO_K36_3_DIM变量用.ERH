@@ -116,6 +116,7 @@
 ;FAVOR_AMER → CFLAG:好感度（好感度）
 ;TRUST_AMER → CFLAG:信頼度（信赖度）
 ;ATTITUDE_AMER → CFLAG:態度（当前态度）
+;TRAVEL_MAP_AMER → CFLAG:约会中（玩家单独外出的目的区域）
 ;DATE_EVENT_FLAGS_AMER → CFLAG:デート後イベントフラグ（约会后事件标志）
 ;HAS_MET_AMER → CFLAG:面識（是否已经见面）
 ;CONSENT_AMER → CFLAG:合意判定（合意判定值）
@@ -138,18 +139,24 @@
 ;ENCOUNTER_PLACE_AMER → CFLAG:遭遇位置（外出遭遇地点）
 ;HORNINESS_AMER → CFLAG:积攒度（积攒度）
 ;JOB_TYPE_AMER → CFLAG:職種（工作种类）
+;VISIT_START_AMER → CFLAG:来访时间（常规访问起点）
 ;RETURN_HOME_TIME_AMER → CFLAG:帰宅時間（归宅时刻）
 ;BEDTIME_AMER → CFLAG:就寝時間（就寝时刻）
+;WAKE_TIME_AMER → CFLAG:起床时间（本日起床时刻）
 ;VISITING_BASE_AMER → CFLAG:拠点来訪（今日来访）
+;BANNED_AMER → CFLAG:出禁（禁止出场）
 ;VISIT_BLOCKED_AMER → CFLAG:来訪不能（禁止来访）
 ;VERSION_AMER → CFLAG:kojo_version（口上版本记录）
 ;MENSTRUATION_AMER → CFLAG:生理周期（生理周期）
+;MATERNITY_AMER → CFLAG:产假中（暂停工作）
 ;SCRIPT_SELECTOR_AMER → CFLAG:剧本选择（当前剧本选择编号）
+;WEDDING_DAY_AMER → CFLAG:结婚纪念日（本体指定休假日）
 ;--------------------------------------------------
 #DIM CONST FAIT_ACCOMPLI_AMER = 1
 #DIM CONST FAVOR_AMER = 2
 #DIM CONST TRUST_AMER = 4
 #DIM CONST ATTITUDE_AMER = 6
+#DIM CONST TRAVEL_MAP_AMER = 12
 #DIM CONST DATE_EVENT_FLAGS_AMER = 13
 #DIM CONST HAS_MET_AMER = 18
 #DIM CONST CONSENT_AMER = 19
@@ -172,21 +179,30 @@
 #DIM CONST ENCOUNTER_PLACE_AMER = 337
 #DIM CONST HORNINESS_AMER = 340
 #DIM CONST JOB_TYPE_AMER = 350
+#DIM CONST VISIT_START_AMER = 352
 #DIM CONST RETURN_HOME_TIME_AMER = 353
 #DIM CONST BEDTIME_AMER = 354
+#DIM CONST WAKE_TIME_AMER = 355
 #DIM CONST VISITING_BASE_AMER = 359
+#DIM CONST BANNED_AMER = 360
 #DIM CONST VISIT_BLOCKED_AMER = 379
 #DIM CONST VERSION_AMER = 495
 #DIM CONST MENSTRUATION_AMER = 900
+#DIM CONST MATERNITY_AMER = 914
 #DIM CONST SCRIPT_SELECTOR_AMER = 998
+#DIM CONST WEDDING_DAY_AMER = 6003
 
 ;==================================================
 ;CSTR系
 ;==================================================
 ;数组用途：角色字符串记录
 ;别名说明：本口上别名 → 游戏内名称（中文／用途）
+;JOB_SITE_AMER → CSTR:职场（工作地点说明）
+;JOB_INFO_AMER → CSTR:工作情报（当日班次说明）
 ;VIRGIN_HISTORY_AMER → CSTR:処女喪失履歴（处女丧失履历）
 ;--------------------------------------------------
+#DIM CONST JOB_SITE_AMER = 2
+#DIM CONST JOB_INFO_AMER = 3
 #DIM CONST VIRGIN_HISTORY_AMER = 46
 
 ;==================================================
@@ -280,8 +296,10 @@
 ;==================================================
 ;M_TFLAG系
 ;==================================================
+;TIME_LOOP_AMER → M_TFLAG:时间循环（本回合时间回滚）
 ;TIME_FACTOR_AMER → M_TFLAG:时间因子类型（魔法DLC指令耗时修正）
 ;--------------------------------------------------
+#DIM CONST TIME_LOOP_AMER = 9
 #DIM CONST TIME_FACTOR_AMER = 17
 
 ;==================================================
@@ -409,6 +427,7 @@
 ;GATHERING_AMER → TALENT:採集Lv（采集等级）
 ;ALCHEMY_AMER → TALENT:調合Lv（调合等级）
 ;FILTH_TOLERANCE_AMER → TALENT:汚臭耐性（污臭耐性）
+;BODY_SIZE_AMER → TALENT:体型（移动费用修正）
 ;CUP_SIZE_AMER → TALENT:胸围（胸围等级）
 ;ALCOHOL_TOLERANCE_AMER → TALENT:酒耐性（酒量耐性）
 ;FLIRTATIOUS_AMER → TALENT:風騷（风骚）
@@ -440,6 +459,7 @@
 #DIM CONST GATHERING_AMER = 48
 #DIM CONST ALCHEMY_AMER = 49
 #DIM CONST FILTH_TOLERANCE_AMER = 61
+#DIM CONST BODY_SIZE_AMER = 100
 #DIM CONST CUP_SIZE_AMER = 105
 #DIM CONST ALCOHOL_TOLERANCE_AMER = 121
 #DIM CONST FLIRTATIOUS_AMER = 142
@@ -468,6 +488,12 @@
 ;JOB_START_AMER → TCVAR:工作開始（工作开始时刻）
 ;JOB_END_AMER → TCVAR:工作結束（工作结束时刻）
 ;MUSHI_TRACK_AMER → TCVAR:斗虫参加可否（斗虫参与条件）
+;AME36_WK_DAY → TCVAR:390（负数为晨间模拟，正数为本日开放）
+;AME36_WK_ANCHOR → TCVAR:391（当前开工或上份结束分钟，0为未开工）
+;AME36_WK_ID → TCVAR:392（当前稳定编号，负数为本体移动前已撤下的班次）
+;AME36_WK_DUE → TCVAR:393（计入已获帮工后的预计结束分钟）
+;AME36_WK_BUSY → TCVAR:394（同步期间阻止嵌套推进）
+;AME36_WK_CLOCK → TCVAR:395（最后一次实际同步的分钟）
 ;GREETED_NOW_AMER → TCVAR:GREETED_NOW（本次同室已经问候）
 ;VISIT_APPROACH_AMER → TCVAR:INITIAL_VISITATION_POINT（来访初始去向）
 ;--------------------------------------------------
@@ -487,6 +513,12 @@
 #DIM CONST JOB_START_AMER = 325
 #DIM CONST JOB_END_AMER = 326
 #DIM CONST MUSHI_TRACK_AMER = 334
+#DIM CONST AME36_WK_DAY = 390
+#DIM CONST AME36_WK_ANCHOR = 391
+#DIM CONST AME36_WK_ID = 392
+#DIM CONST AME36_WK_DUE = 393
+#DIM CONST AME36_WK_BUSY = 394
+#DIM CONST AME36_WK_CLOCK = 395
 #DIM CONST GREETED_NOW_AMER = 909
 #DIM CONST VISIT_APPROACH_AMER = 916
 
@@ -500,18 +532,22 @@
 ;KOJO_COM_RESULT_AMER → TFLAG:口上によるCOM成否判定（口上覆盖的指令成否判定）
 ;COM_BRANCH_AMER → TFLAG:SELECTCOM的分岐（指令结果分支）
 ;COM_DETAIL_AMER → TFLAG:不影响SOURCE等的SELECTCOM的分岐（不影响SOURCE等的指令分支）
+;CARRY_AMER → TFLAG:搬运（被搬运的角色）
 ;PUBLIC_BATH_FLAGS_AMER → TFLAG:大衆浴場FLAG（大众浴场状态标志）
 ;OLD_HELL_SPRING_FLAGS_AMER → TFLAG:旧地獄温泉FLAG（旧地狱温泉状态标志）
 ;MOVE_DENIAL_AMER → TFLAG:移動不能メッセージ（准入失败原因）
+;ON_ROAD_AMER → TFLAG:约会道中（外出途中剩余时间）
 ;--------------------------------------------------
 #DIM CONST TRUST_CHANGE_AMER = 98
 #DIM CONST TRAIN_COMABLE_AMER = 100
 #DIM CONST KOJO_COM_RESULT_AMER = 192
 #DIM CONST COM_BRANCH_AMER = 193
 #DIM CONST COM_DETAIL_AMER = 194
+#DIM CONST CARRY_AMER = 205
 #DIM CONST PUBLIC_BATH_FLAGS_AMER = 209
 #DIM CONST OLD_HELL_SPRING_FLAGS_AMER = 211
 #DIM CONST MOVE_DENIAL_AMER = 219
+#DIM CONST ON_ROAD_AMER = 229
 
 ;==================================================
 ;TIME系
@@ -915,6 +951,11 @@
 #DIM AME36_COM_COUNTER, 500
 
 ;==================================================
+;仅在口上主动调用本体初见期间有效。零为未调用，一为赶路，二为解停
+;==================================================
+#DIM AME36_ENCOUNTER_SOURCE
+
+;==================================================
 ;燐的日程。普通睡前存档后于下一次日初重建
 ;各日程数组的有效下标为 0 到 AME36_PLAN_COUNT - 1
 ;救援记录下标 0 为觉，1 为阿空
@@ -922,18 +963,14 @@
 #DIM CONST AME36_PLAN_IDLE = 1
 #DIM CONST AME36_PLAN_TASK = 2
 #DIM CONST AME36_PLAN_URGENT = 3
-#DIM CONST AME36_PLAN_ROOM = 1
-#DIM CONST AME36_PLAN_OUTDOOR = 2
 #DIM CONST AME36_PLAN_WALK_MINUTES = 2
 #DIM CONST AME36_PLAN_FAST_MINUTES = 1
 #DIM CONST AME36_PLAN_IDLE_GRACE = 40
 #DIM AME36_PLAN_TIME, 8
 #DIM AME36_PLAN_PRIORITY, 8
 #DIM AME36_PLAN_PLACE, 8
-#DIM AME36_PLAN_KIND, 8
 #DIM AME36_PLAN_COUNT
 #DIM AME36_PLAN_DAY
-#DIM AME36_PLAN_MAP
 #DIM AME36_PLAN_CURSOR
 #DIM AME36_PLAN_DEFERRED, 8
 #DIM AME36_PLAN_INTERRUPTED
@@ -946,7 +983,39 @@
 #DIM AME36_PLAN_RESCUED, 2
 #DIM AME36_ROUTE_ROW
 #DIM AME36_ROUTE_PLACE
-#DIM AME36_ROUTE_KIND
 #DIM AME36_ROUTE_PRIORITY
 #DIM AME36_ROUTE_DUE
 #DIM AME36_ROUTE_RESCUE
+
+;==================================================
+;M044 日内显示文字。0～1为原文，2～3为最近发布的工作情报和工作地点
+;==================================================
+#DIMS AME36_WK_LABELS, 4
+
+;==================================================
+;M045 当天工作行程。仅当前阿燐使用，真实日初清空，不进入存档
+;ID为已出发的工作编号，AT为最近一步分钟，受阻时记为负（分钟＋一），PLACE为上一步位置
+;BEGIN为本次指令同室起始分钟加一，WAIT为主动等待指向的编号
+;EXIT为跨区段出发入口，实际位置暂为该区的途中。TO为当前行程锁定的终点
+;==================================================
+#DIM CONST AME36_TRIP_GRACE = 15
+#DIM AME36_TRIP_ID
+#DIM AME36_TRIP_AT
+#DIM AME36_TRIP_PLACE
+#DIM AME36_TRIP_BEGIN
+#DIM AME36_TRIP_WAIT
+#DIM AME36_TRIP_EXIT
+#DIM AME36_TRIP_TO
+
+;==================================================
+;当日移动协调。晨间只记录留宿起点和起床延迟，普通指令期间暂存本次保护的字段
+;==================================================
+#DIM AME36_SLEEP_ORIGIN
+#DIM AME36_WAKE_LIMIT
+#DIM AME36_GUARD_DAY
+#DIM AME36_GUARD_VISIT
+#DIM AME36_GUARD_HOUR
+#DIM AME36_GUARD_DELAY
+#DIM AME36_GUARD_ORIGINAL
+#DIM AME36_GUARD_POINT
+#DIM AME36_GUARD_ENCOUNTER

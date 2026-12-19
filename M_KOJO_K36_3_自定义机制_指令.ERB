@@ -21,7 +21,7 @@
 @KOJO_AME_COM_ABLE_K36_1
     #LOCALSIZE 1
     #LOCALSSIZE 1
-    SIF !CFLAG:AME36_ACQUAINTANCE
+    SIF !CFLAG:HAS_MET_AMER || !CFLAG:AME36_ACQUAINTANCE
         RETURN 0
     SIF !TFLAG:TRAIN_COMABLE_AMER
     	RETURN 0
@@ -48,14 +48,18 @@
     #LOCALSIZE 2
     #LOCALSSIZE 1
     #DIM DYNAMIC HAS_WORK
+    #DIM DYNAMIC WK_WAIT
     #DIM DYNAMIC DESTINATION
+    #DIM DYNAMIC CAN_RIDE
     RESETCOLOR
     LOCAL = LINECOUNT
     LOCALS = 「有什么事情嘛、%CALLNAME:MASTER%/
     ;--------------------------------------------------
     ;今天有工作，但还没开始
     ;--------------------------------------------------
-    IF TCVAR:JOB_START_AMER > 0 && TIME < JOB_START_AMER
+    IF AME36_TRIP_ID && TCVAR:AME36_WK_DAY == DAY:DAYS_AMER
+        LOCALS += "咱正赶去工作呢"
+    ELSEIF TCVAR:JOB_START_AMER > 0 && TIME:MINUTES_AMER < TCVAR:JOB_START_AMER
         LOCALS += "今天的工作还没开始呢"
         HAS_WORK = 1
     ;--------------------------------------------------
@@ -67,7 +71,7 @@
     ;--------------------------------------------------
     ;今天的工作已经结束了
     ;--------------------------------------------------
-    ELSEIF TCVAR:JOB_END_AMER > 0 && TIME >= TCVAR:JOB_END_AMER
+    ELSEIF (TCVAR:JOB_END_AMER > 0 && TIME:MINUTES_AMER >= TCVAR:JOB_END_AMER) || (TCVAR:AME36_WK_ANCHOR && TCVAR:AME36_WK_DAY == DAY:DAYS_AMER)
         LOCALS += "今天的工作已经做完啦、要一起玩些什么嘛"
     ;--------------------------------------------------
     ;今天要求阿燐请假了
@@ -85,19 +89,29 @@
     PRINTFORML 要请求阿燐做什么呢……
     DRAWLINE
     IF AME36_FALL_STATE() == 1
-        CALL AME36_CONDITIONAL_PRINT("[0]一起去别的地方吧", CFLAG:ACTION_AMER != 5 && MAIN_MAP == 9)
+        CAN_RIDE = !AME36_TRIP_ID && !TCVAR:AME36_WK_ID && AME36_WORK_CAN_RIDE(TARGET) && GET_HOME_MAP() == MAP地底
+        CAN_RIDE = CAN_RIDE && AME36_SCHEDULE_AREA(CFLAG:LOCATION_AMER) == MAP地底 && CFLAG:LOCATION_AMER == CFLAG:MASTER:LOCATION_AMER
+        CALL AME36_CONDITIONAL_PRINT("[0]一起去别的地方吧", CAN_RIDE)
     ELSE
         CALL AME36_CONDITIONAL_PRINT("[0]TBD", 0)
     ENDIF
+    IF HAS_WORK
+        CALL AME36_WORK_CAN_LEAVE(TARGET)
+        HAS_WORK = RESULT
+    ENDIF
     CALL AME36_CONDITIONAL_PRINT("[1]今天的工作可以请假嘛", HAS_WORK && AME36_FALL_STATE() > 1)
+    CALL AME36_WORK_WAIT(TARGET)
+    WK_WAIT = RESULT
+    SIF WK_WAIT > 0
+        PRINTFORML [3]等你一起去上班（{WK_WAIT}分钟）
     PRINTFORML [2]还是算了
     DRAWLINE
     INPUTS
     ;--------------------------------------------------
-    ;因为思慕之前不能同行，该选项作为同行的替代品，但只有住在地底才能用
+    ;保留居住地限制，双方还须实际同处地底房间
     ;--------------------------------------------------
     IF RESULTS == "0"
-        IF AME36_FALL_STATE() == 1 && CFLAG:ACTION_AMER != 5 && MAIN_MAP == 9
+        IF AME36_FALL_STATE() == 1 && CAN_RIDE
             LOCAL:1 = LINECOUNT
             $ACCOMPANY_GENERAL
             DRAWLINE
@@ -165,13 +179,19 @@
                     PRINTFORMW 「欸、但咱们不是已经在这里了嘛」
                     RESETCOLOR
                 ELSE
-                    IF GETBIT(CAN_MOVE(CFLAG:LOCATION_AMER, DESTINATION), 0)
-                        TIME += 1
-                    ELSE
-                        TIME += 2
+                    CALL AME36_ROUTE_RIDE_STEPS(TARGET, CFLAG:LOCATION_AMER, DESTINATION)
+                    IF RESULT <= 0 || !RESULT:1
+                        TFLAG:COM_BRANCH_AMER = 0
+                        RETURN 1
                     ENDIF
-                    CFLAG:LOCATION_AMER = DESTINATION
-                    CFLAG:MASTER:LOCATION_AMER = DESTINATION
+                    IF RESULT == 1
+                        TIME:MINUTES_AMER += 1
+                    ELSE
+                        TIME:MINUTES_AMER += 2
+                    ENDIF
+                    CALL AME36_ROUTE_CLEAR
+                    AME36_PLAN_AVAILABLE = DAY:DAYS_AMER * 1440 + TIME:MINUTES_AMER
+                    CALL AME36_RIDE_ARRIVE(TARGET, DESTINATION)
                     RETURN 1
                 ENDIF
             ENDIF
@@ -198,7 +218,6 @@
                     GOTO DAY_OFF
                 ELSEIF CFLAG:AME36_LEAVE_DAYS == 1
                     TFLAG:COM_BRANCH_AMER = 14
-                    TIME += 5
                     GOTO DAY_OFF
                 ELSE
                     TFLAG:COM_BRANCH_AMER = 15
@@ -212,13 +231,16 @@
                     GOTO DAY_OFF
                 ELSEIF CFLAG:AME36_LEAVE_DAYS == 2
                     TFLAG:COM_BRANCH_AMER = 18
-                    TIME += 5
                     GOTO DAY_OFF
                 ELSE
                     TFLAG:COM_BRANCH_AMER = 19
                 ENDIF
         ENDSELECT
         RETURN 1
+    ELSEIF RESULTS == "3" && WK_WAIT > 0
+        CALL AME36_WORK_WAIT(TARGET, 1)
+        SIF RESULT > 0
+            RETURN 1
     ELSEIF RESULTS == "2"
         TFLAG:COM_BRANCH_AMER = 0
         RETURN 1
@@ -229,11 +251,18 @@
     ;请假的处理
     ;--------------------------------------------------
     $DAY_OFF
+    CALL AME36_WORK_TAKE_LEAVE(TARGET)
+    IF !RESULT
+        TFLAG:COM_BRANCH_AMER = 0
+        RETURN 1
+    ENDIF
+    SIF GROUPMATCH(TFLAG:COM_BRANCH_AMER, 14, 18)
+        TIME:MINUTES_AMER += 5
     CFLAG:AME36_LEAVE_DAYS += 1
     BASE:WORK_REMAINING_AMER = 0
     TCVAR:JOB_START_AMER = -2
     TCVAR:JOB_END_AMER = -2
-    TIME += 5
+    TIME:MINUTES_AMER += 5
     RETURN 1
 
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※

@@ -1,5 +1,5 @@
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
-;M043 阿燐工作定义与共享工作表。提供数据及滚动规划接口，日初和指令均未接入
+;M043 阿燐工作定义与共享工作表。提供数据及滚动规划接口，日初和执行由M044接入
 ;日期为绝对游戏日，角色参数为登记位置。调用方只在返回正数时读取附加结果
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
@@ -24,8 +24,8 @@
 	RETURNF ""
 
 ;==================================================
-;工作定义。成功后RESULT:1～8依次为预计首班分钟、基础分钟、工作量、工种、工资倍率、帮工模式、精细房间、外出节点
-;采购地点由后续路线提供，两个地点均返回0。工种沿用M041对应的能力映射
+;工作定义。成功后RESULT:1～7依次为预计首班分钟、基础分钟、工作量、工种、工资倍率、帮工模式、职场房间
+;采购地点由后续路线提供，房间返回0。工种沿用M041对应的能力映射
 ;==================================================
 @AME36_WORK_DEFINITION(RS_KIND)
 	#LOCALSIZE 1
@@ -33,13 +33,13 @@
 	#DIM DYNAMIC RS_KIND
 	SELECTCASE RS_KIND
 		CASE AME36_WORK_SPIRITS
-			RETURN 1, 420, 180, 2500, JOB_戦闘, 3, 0, P928灼热地狱遗迹, 灼热地狱遗迹
+			RETURN 1, 420, 180, 2500, JOB_戦闘, 3, 0, P928灼热地狱遗迹
 		CASE AME36_WORK_GARDEN
-			RETURN 1, 420, 120, 1700, JOB_採集, 2, 0, P925薔薇园, 地灵殿
+			RETURN 1, 420, 120, 1700, JOB_採集, 2, 0, P925薔薇园
 		CASE AME36_WORK_STUDY
-			RETURN 1, 420, 120, 1700, JOB_教養, 2, 0, P920书斋, 地灵殿
+			RETURN 1, 420, 120, 1700, JOB_教養, 2, 0, P920书斋
 		CASE AME36_WORK_SHOP
-			RETURN 1, 480, 240, 2400, JOB_会話, 2, 2, 0, 0
+			RETURN 1, 480, 240, 2400, JOB_会話, 2, 2, 0
 	ENDSELECT
 	RETURN AME36_RS_BAD_INPUT
 
@@ -538,7 +538,7 @@
 
 ;==================================================
 ;公开入口。INIT建空表，GENERATE填空，ADVANCE结转并补尾，REBUILD从指定日重排
-;INFO/DAY/GET/FIND/HISTORY/RECENT/BALANCE/PREVIEW只读。规划命令均在本次调用内统一提交
+;INFO/DAY/GET/FIND/HISTORY/RECENT/BALANCE/PREVIEW/LIVE只读。规划命令均在本次调用内统一提交
 ;INSERT以日内序号定位，START/FINISH/CANCEL/SKIP/REMOVE使用稳定编号。CLOSE必须指定当前首日
 ;RS_BUF仅存本次调用的展开字段，RS_RAW仅存压缩快照，RS_AT只在校验时重建，不跨角色、读档或日期保留游标
 ;==================================================
@@ -561,6 +561,8 @@
 	#DIM DYNAMIC RS_COUNT
 	#DIM DYNAMIC RS_RETURN
 	#DIM DYNAMIC RS_FROM
+	#DIM DYNAMIC RS_FIRST_OPEN
+	#DIM DYNAMIC RS_LIVE_COUNT
 	#DIMS DYNAMIC RS_OP
 	SIF !AME36_ROSTER_OWNER(CHARA)
 		RETURN AME36_RS_BAD_CHARA
@@ -631,6 +633,43 @@
 		SELECTCASE RS_OP
 			CASE "DAY"
 				RETURN 1, RS_BUF:(AME36_RS_DAILY + RS_D), RS_COUNT
+			;--------------------------------------------------
+			;只读取得首个待执行或进行中的工作。返回编号、类型、分钟、状态、日标志和未结项数
+			;--------------------------------------------------
+			CASE "LIVE"
+				FOR RS_P, RS_AT:RS_D, RS_AT:(RS_D + 1), AME36_RS_WIDTH
+					SIF RS_BUF:(RS_P + AME36_RS_STATE) > AME36_RS_ACTIVE
+						CONTINUE
+					SIF !RS_LIVE_COUNT
+						RS_FIRST_OPEN = RS_P
+					RS_LIVE_COUNT ++
+				NEXT
+				SIF !RS_LIVE_COUNT
+					RETURN 1, 0, 0, 0, 0, RS_BUF:(AME36_RS_DAILY + RS_D), 0
+				RS_P = RS_FIRST_OPEN
+				RETURN 1, RS_BUF:(RS_P + AME36_RS_ID), RS_BUF:(RS_P + AME36_RS_KIND), RS_BUF:(RS_P + AME36_RS_MINUTES), RS_BUF:(RS_P + AME36_RS_STATE), RS_BUF:(AME36_RS_DAILY + RS_D), RS_LIVE_COUNT
+			;--------------------------------------------------
+			;旧请假入口或跨日遗留的未执行班次。整组取消和后续重排在同一副本上提交
+			;--------------------------------------------------
+			CASE "DAYOFF", "EXPIRE"
+				SIF RS_D || !RS_BUF:AME36_RS_DAILY
+					RETURN AME36_RS_CONFLICT
+				SIF RS_OP == "DAYOFF" && (RS_BUF:AME36_RS_DAILY & (AME36_RS_REQUIRED | AME36_RS_MAKEUP | AME36_RS_LOCK | AME36_RS_LEAVE))
+					RETURN AME36_RS_CONFLICT
+				FOR RS_P, AME36_RS_ROWS, RS_AT:1, AME36_RS_WIDTH
+					SIF RS_OP == "DAYOFF" && RS_BUF:(RS_P + AME36_RS_STATE) != AME36_RS_PENDING
+						RETURN AME36_RS_CONFLICT
+					IF RS_BUF:(RS_P + AME36_RS_STATE) <= AME36_RS_ACTIVE
+						RS_BUF:(RS_P + AME36_RS_STATE) = AME36_RS_CANCELLED
+						RS_LIVE_COUNT ++
+					ENDIF
+				NEXT
+				SIF !RS_LIVE_COUNT
+					RETURN 0
+				SIF RS_OP == "DAYOFF"
+					RS_BUF:AME36_RS_DAILY = AME36_RS_PLANNED | AME36_RS_LEAVE
+				RS_FROM = 0
+				RS_RETURN = 1
 			CASE "PREVIEW"
 				CALL AME36_ROSTER_PREVIEW(RS_BUF, RS_AT, RS_D, RS_KEY)
 				SIF RESULT <= 0
@@ -1167,7 +1206,6 @@
 	#DIM DYNAMIC RS_START
 	#DIM DYNAMIC RS_END
 	#DIM DYNAMIC RS_ROOM
-	#DIM DYNAMIC RS_OUTSIDE
 	#DIM DYNAMIC RS_COUNT
 	SIF RS_KEY <= 0
 		RETURN AME36_RS_BAD_INPUT
@@ -1181,9 +1219,11 @@
 		IF RS_COUNT == RS_KEY
 			RS_END = RS_START + RS_BUF:(RS_P + AME36_RS_MINUTES)
 			RS_ROOM = RESULT:7
-			RS_OUTSIDE = RESULT:8
+			;--------------------------------------------------
+			;预览第六项固定为零，保留原日标志和条目状态的位置
+			;--------------------------------------------------
 			RESULTS '= AME36_WORK_NAME(RS_JOB)
-			RETURN 1, RS_BUF:(RS_P + AME36_RS_ID), RS_JOB, RS_START, RS_END, RS_ROOM, RS_OUTSIDE, RS_BUF:(AME36_RS_DAILY + RS_D), RS_BUF:(RS_P + AME36_RS_STATE)
+			RETURN 1, RS_BUF:(RS_P + AME36_RS_ID), RS_JOB, RS_START, RS_END, RS_ROOM, 0, RS_BUF:(AME36_RS_DAILY + RS_D), RS_BUF:(RS_P + AME36_RS_STATE)
 		ENDIF
 		SIF RS_BUF:(RS_P + AME36_RS_STATE) != AME36_RS_CANCELLED
 			RS_END = RS_START + RS_BUF:(RS_P + AME36_RS_MINUTES)

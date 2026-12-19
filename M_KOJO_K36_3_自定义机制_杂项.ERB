@@ -181,28 +181,30 @@
     IF ARGS == "MOVE"
         SELECTCASE ARG
             ;--------------------------------------------------
-            ;禁用外出遭遇联动
+            ;禁用外出遭遇联动。两轮抽选之后才有实际房间，未面识时撤销普通随机去向
             ;--------------------------------------------------
             CASE 1
+                SIF !CFLAG:HAS_MET_AMER && !CFLAG:BANQUET_PARTICIPATION_AMER && !CFLAG:HOSTED_AMER && !IS_DATING_WITH_PLAYER(TARGET) && !CFLAG:FOLLOWING_AMER
+                    CFLAG:ENCOUNTER_PLACE_AMER = 0
                 RETURN -1
             ;--------------------------------------------------
             ;生活时间补正的修改（暂时用不到）
             ;--------------------------------------------------
        	    ;CASE 3
             ;--------------------------------------------------
-            ;日程生效的据点内，抑制本体随机离开当前位置
+            ;MOVE 4 传实际房间。未面识时也覆盖晨间空档，面识后只在日程活动时间内抑制随机移动
             ;第二个返回值为停留值，第三个为抵达该点的补正
             ;--------------------------------------------------
             CASE 4
-                SIF GMF_GETBIT("幻想乡大地图")
+                SIF AME36_SCHEDULE_AREA(CFLAG:LOCATION_AMER) < 0 || (CFLAG:HAS_MET_AMER && (!AME36_SCHEDULE_ACTIVE() || !BETWEENTIME(CFLAG:WAKE_TIME_AMER, CFLAG:RETURN_HOME_TIME_AMER)))
                     RETURN 0
-                IF AME36_SCHEDULE_ACTIVE() && IN_HOME(CFLAG:LOCATION_AMER) == 1 && ARG:2 == CFLAG:LOCATION_AMER
+                IF ARG:2 == CFLAG:LOCATION_AMER
                     TCVAR:HOLD_POSITION_AMER = 1
                     RETURN 1, 1000000, 15
                 ENDIF
                 RETURN 1, 0
             ;--------------------------------------------------
-            ;在主地图外的出现场所
+            ;MOVE 7 保留旧外出编号偏好。此处的负一仍可能被收为候选，实际随机去向由 MOVE 1 收回
             ;--------------------------------------------------
        	    CASE 7
            		SELECTCASE ARG:2
@@ -246,7 +248,7 @@
             ;日程模式的家庭救援由独立的紧急路线处理
             ;--------------------------------------------------
             CASE 8
-                SIF !GMF_GETBIT("幻想乡大地图")
+                SIF !CFLAG:HAS_MET_AMER || (AME36_SCHEDULE_ACTIVE() && AME36_SCHEDULE_AREA(CFLAG:LOCATION_AMER) >= 0 && BETWEENTIME(CFLAG:WAKE_TIME_AMER, CFLAG:RETURN_HOME_TIME_AMER))
                     RETURN -1
         ENDSELECT
     ;--------------------------------------------------
