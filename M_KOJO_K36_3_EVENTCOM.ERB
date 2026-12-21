@@ -44,6 +44,7 @@
 	;--------------------------------------------------
 	CALL AME36_SCHEDULE_UNGUARD(TARGET)
 	CALL AME36_WORK_UPDATE(TARGET, 1)
+	TRYCALLFORM AME36_DEBUG_TRACE, "观察", TARGET
 
 ;==================================================
 ; 在@AFTERTRAIN相关处理结束时触发
@@ -73,6 +74,7 @@
 		CFLAG:399 = 1
 	CALL AME36_SCHEDULE_BEGIN(TARGET)
 	CALL AME36_WORK_WAKE(TARGET)
+	TRYCALLFORM AME36_DEBUG_TRACE, "观察", TARGET
 
 ;==================================================
 ; 当月份变更（新月份开始）时触发
@@ -108,6 +110,7 @@
 	;--------------------------------------------------
 	TARGET = AME36_TRAIN_PRI_ORIN_INDEX
 	CALL AME36_WARN_TEXT_SETTING
+	CALL AME36_WARN_ROLEPLAY
 	CALL AME36_WARN_REAL_TIME_SAVE
 	TARGET = AME36_TRAIN_PRI_PREV_TARGET
 	RETURN 0
@@ -189,6 +192,23 @@
 		;占位文本，后续由作者调整
 		;--------------------------------------------------
 		CALL COLORMESSAGE("警告：当前已开启“非就寝时段存档”。本口上不支持该功能，日间存读档可能导致计数及其他自定义机制异常。请关闭该功能，使用起床前主界面的普通存读档。", C_RED, 2, 1)
+		FORCEWAIT
+	ENDIF
+	RETURN 0
+
+;==================================================
+;本口上首次检测到扮演模式时提示一次。调用前由原生EVENTTRAIN确认口上并将TARGET设为燐
+;==================================================
+@AME36_WARN_ROLEPLAY
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	;--------------------------------------------------
+	;FLAG索引1030为扮演角色编号，未扮演时不消耗提示标记
+	;--------------------------------------------------
+	SIF !FLAG:1030
+		RETURN 0
+	IF AME36_FIRSTTIME(6)
+		CALL COLORMESSAGE("警告：当前处于扮演模式。本口上不支持扮演模式，部分功能可能失效或报错。请在非扮演模式下使用本口上。", C_RED, 2, 1)
 		FORCEWAIT
 	ENDIF
 	RETURN 0

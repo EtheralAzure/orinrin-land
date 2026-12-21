@@ -224,29 +224,6 @@
 		CFLAG:AME36_TIMESTOP_PREV = 0
 	ENDIF
 
-	;临时测试开始：地点探针，测一下到过的地方；范围至下方“临时测试结束”注释
-	;登记位置37缺失或属于阿燐时跳过临时探针，防止与阿燐的自用记录重叠
-	FOR LOCAL, 1001, CHARANUM > 37 && GETCHARA(36) != 37 ? 1500 # 1001
-		IF CFLAG:ASLEEP_AMER
-			BREAK
-		ENDIF
-		;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-		IF CFLAG:37:LOCAL != 0
-			;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-			IF CFLAG:37:LOCAL == CFLAG:LOCATION_AMER
-				;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-				CFLAG:37:(LOCAL + 500) += 1
-				BREAK
-			ENDIF
-		ELSE
-			;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-			CFLAG:37:LOCAL = CFLAG:LOCATION_AMER
-			;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-			CFLAG:37:(LOCAL + 500) += 1
-			BREAK
-		ENDIF
-	NEXT
-	;临时测试结束：地点探针记录
 
 	;--------------------------------------------------
 	;时间已经折算并执行本体移动。先恢复正确的工作和职场，再决定是否推进自由日程
@@ -254,6 +231,7 @@
 	CALL AME36_WORK_UPDATE(TARGET)
 	SIF !TCVAR:TARGET:AME36_WK_ID && !AME36_TRIP_ID
 		CALL AME36_SCHEDULE_UPDATE(TARGET)
+	TRYCALLFORM AME36_DEBUG_TRACE, "观察", TARGET
 	RETURN 0
 
 ;==================================================
@@ -461,10 +439,10 @@
 	;--------------------------------------------------
 	CFLAG:599 = 1
 	;--------------------------------------------------
-	;若为一个月第一天，重置当月请假天数
+	;按最近请假日核对实际日历月。重复日初不撤销今天刚请的假
 	;--------------------------------------------------
-	SIF DAY:DATE_AMER == 1
-		CFLAG:AME36_LEAVE_DAYS = 0
+	SIF AME36_LEAVE_USED(TARGET) == 0
+		CFLAG:TARGET:AME36_LEAVE_DAYS = 0
 	RETURN 0
 
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
@@ -3175,18 +3153,6 @@
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
 
-	;临时测试开始：地点探针输出，喵了个咪的测试一下到过的地方；范围至下方“临时测试结束”注释
-	;登记位置37缺失或属于阿燐时跳过临时探针，防止与阿燐的自用记录重叠
-	FOR LOCAL, 1001, CHARANUM > 37 && GETCHARA(36) != 37 ? 1500 # 1001
-		;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-		IF CFLAG:37:LOCAL == 0
-			BREAK
-		ENDIF
-		;属性索引：地点探针：LOCAL访问1001～1499，LOCAL+500访问对应次数槽
-		PRINTFORM {CFLAG:37:LOCAL}:{CFLAG:37:(LOCAL + 500)}次, 
-	NEXT
-	PRINTL
-	;临时测试结束：地点探针输出
 	;--------------------------------------------------
 	;禁用自慰显示：将积攒度临时储存起来
 	;--------------------------------------------------

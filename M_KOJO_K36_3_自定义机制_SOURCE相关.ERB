@@ -156,7 +156,7 @@
             ENDSELECT
             IRREGULAR_TFLAG = 1
         ;--------------------------------------------------
-        ;304 - 帮忙干活 (60min)
+        ;304 - 帮忙干活。短时仅折算信赖，SOURCE与回忆经验留待重做
         ;--------------------------------------------------
         CASE 304
             SOURCE:SJOY_AMER = 400
@@ -1438,6 +1438,12 @@
     #LOCALSIZE 1
     #LOCALSSIZE 1
     CALL AME36_EXTRASOURCE_GENERAL(SELECTCOM)
+    ;--------------------------------------------------
+    ;在重复衰减后折算最终信赖。此时TIME仍是原始分钟，工作时钟仍停在指令开始前
+    ;--------------------------------------------------
+    IF SELECTCOM == 304 && TCVAR:TARGET:AME36_WK_ID > 0 && !AME36_WORK_BLOCKED(TARGET)
+        CFLAG:AME36_COM_TRUST = AME36_COM304_SCALE(CFLAG:AME36_COM_TRUST, TIME:MINUTES_AMER - TCVAR:TARGET:AME36_WK_CLOCK)
+    ENDIF
     RETURN 0
 
 ;==================================================

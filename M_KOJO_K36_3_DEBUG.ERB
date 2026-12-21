@@ -91,6 +91,10 @@
     PRINTL
     PRINTBUTTON "[7] 变得更亲密", "7"
     PRINTL
+    PRINTBUTTON "[8] 工作查询（只读，指令栏可直输36297）", "8"
+    PRINTL
+    PRINTBUTTON "[9] 移动记录", "9"
+    PRINTL
     PRINTBUTTON "[5] 刷新", "5"
     PRINTL
     PRINTBUTTON "[0] 返回", "0"
@@ -118,6 +122,12 @@
         CASE "7"
             CALL AME36_DEBUG_ADD_INTIMACY
             FEEDBACK = 阿燐的亲密、欲望、顺从各增加5，好感度增加1500，信赖度增加800。
+        CASE "8"
+            CALL AME36_DEBUG_WORK
+            FEEDBACK =
+        CASE "9"
+            CALL AME36_DEBUG_TRACE("查询", TARGET)
+            FEEDBACK =
         CASE "5"
             FEEDBACK =
         CASEELSE
@@ -383,3 +393,609 @@
     CFLAG:FAVOR_AMER += 1500
     CFLAG:TRUST_AMER += 800
     RETURN 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;M048 工作查询。仅使用已存在的排班和日内执行记录
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;USERCOM在执行指令前分发输入。绘制普通指令列表时传入的是0～799，全部原样放行
+;==================================================
+@M_KOJO_AME_CHECK_K36_COM_BLOCKED(ARGS, ARG, ARG:1)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    SIF ARG != 36297 || !AME36_ROSTER_OWNER(TARGET)
+        RETURN 0
+    CALL AME36_DEBUG_WORK
+    RETURN 1
+
+;==================================================
+;直达及COM297共用。保留原屏，翻页不返回指令循环
+;==================================================
+@AME36_DEBUG_WORK
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC DBG_TOP
+    #DIM DYNAMIC DBG_PAGE
+    DBG_TOP = LINECOUNT
+    DBG_PAGE = 1
+    WHILE 1
+        CALL AME36_DEBUG_WORK_VIEW(DBG_PAGE)
+        DRAWLINE
+        PRINTL [1] 八日排班　[2] 履历与期限　[3] 现场与行程　[0] 返回
+        INPUTS
+        CLEARLINE LINECOUNT - DBG_TOP
+        SIF RESULTS == "0"
+            RETURN 0
+        SIF GROUPMATCH(RESULTS, "1", "2", "3")
+            DBG_PAGE = TOINT(RESULTS)
+    WEND
+
+;==================================================
+;单页只读输出。INFO先校验角色和整表，空表、坏表或日期未同步时不尝试修复
+;==================================================
+@AME36_DEBUG_WORK_VIEW(DBG_PAGE)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC DBG_PAGE
+    #DIM DYNAMIC CHARA
+    #DIM DYNAMIC DBG_FIRST
+    #DIM DYNAMIC DBG_SEED
+    CHARA = GETCHARA(36)
+    CALL AME36_ROSTER(CHARA, "INFO")
+    IF RESULT <= 0
+        IF !RESULT
+            PRINTL 阿燐的工作表尚未初始化。
+        ELSE
+            PRINTFORML 无法读取阿燐的工作表（错误 {RESULT}）。
+        ENDIF
+        RETURN RESULT
+    ENDIF
+    DBG_FIRST = RESULT:1
+    DBG_SEED = RESULT:5
+    PRINTFORML 【阿燐工作查询 · 只读】D{DBG_FIRST}～D{RESULT:2}　记录 {RESULT:3}/{AME36_RS_CAPACITY}　修订 {RESULT:4}
+    DRAWLINE
+    SELECTCASE DBG_PAGE
+        CASE 1
+            CALL AME36_DEBUG_ROSTER(CHARA, DBG_FIRST, DBG_SEED)
+        CASE 2
+            CALL AME36_DEBUG_HISTORY(CHARA, DBG_FIRST)
+        CASE 3
+            CALL AME36_DEBUG_LIVE(CHARA, DBG_FIRST, DBG_SEED)
+        CASEELSE
+            RETURN AME36_RS_BAD_INPUT
+    ENDSELECT
+    RETURN RESULT
+
+;==================================================
+;按物理顺序显示全部记录，包含终态和剧情覆盖后的分钟。路线只由稳定编号和种子推算
+;==================================================
+@AME36_DEBUG_ROSTER(CHARA, DBG_FIRST, DBG_SEED)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC CHARA
+    #DIM DYNAMIC DBG_FIRST
+    #DIM DYNAMIC DBG_SEED
+    #DIM DYNAMIC DBG_DAY
+    #DIM DYNAMIC DBG_FLAGS
+    #DIM DYNAMIC DBG_COUNT
+    #DIM DYNAMIC DBG_POS
+    #DIM DYNAMIC DBG_ID
+    #DIM DYNAMIC DBG_KIND
+    #DIMS CONST DBG_ORIGIN = "常规", "剧情"
+    #DIMS CONST DBG_STATE = "待执行", "进行中", "已完成", "已取消", "未面识跳过"
+    FOR DBG_DAY, DBG_FIRST, DBG_FIRST + AME36_RS_DAYS
+        CALL AME36_ROSTER(CHARA, "DAY", DBG_DAY)
+        SIF RESULT <= 0
+            RETURN RESULT
+        DBG_FLAGS = RESULT:1
+        DBG_COUNT = RESULT:2
+        PRINTFORM D{DBG_DAY}
+        SIF DBG_DAY == DAY:DAYS_AMER
+            PRINT （今日）
+        SIF !DBG_FLAGS
+            PRINT 　未生成
+        SIF DBG_FLAGS == AME36_RS_PLANNED && !DBG_COUNT
+            PRINT 　休息
+        SIF DBG_FLAGS & AME36_RS_REQUIRED
+            PRINT 　强制出勤
+        SIF DBG_FLAGS & AME36_RS_MAKEUP
+            PRINT 　补班
+        SIF DBG_FLAGS & AME36_RS_LEAVE
+            PRINT 　请假
+        SIF DBG_FLAGS & AME36_RS_LOCK
+            PRINT 　剧情锁定
+        PRINTL
+        FOR DBG_POS, 1, DBG_COUNT + 1
+            CALL AME36_ROSTER(CHARA, "GET", DBG_DAY, DBG_POS)
+            SIF RESULT <= 0
+                RETURN RESULT
+            DBG_ID = RESULT:1
+            DBG_KIND = RESULT:2
+            PRINTFORML 　{DBG_POS}. %AME36_WORK_NAME(DBG_KIND)%　班号 {DBG_ID}　%DBG_ORIGIN:(RESULT:4)%　{RESULT:3} 分钟　%DBG_STATE:(RESULT:5)%
+            SIF DBG_KIND == AME36_WORK_SHOP
+                CALL AME36_DEBUG_SHOPS(DBG_ID, DBG_SEED)
+        NEXT
+    NEXT
+    RETURN 1
+
+;==================================================
+;历史截至窗口首日前一天。规划包含未面识跳过，实际仅计已完成班次的基础分钟
+;==================================================
+@AME36_DEBUG_HISTORY(CHARA, DBG_FIRST)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC CHARA
+    #DIM DYNAMIC DBG_FIRST
+    #DIM DYNAMIC DBG_KIND
+    #DIM DYNAMIC DBG_DAY
+    #DIM DYNAMIC DBG_N
+    #DIM DYNAMIC DBG_GAP
+    #DIM DYNAMIC DBG_DEBT
+    #DIM DYNAMIC DBG_LIMIT
+    #DIM DYNAMIC DBG_USED
+    #DIM DYNAMIC DBG_PLAN
+    #DIM DYNAMIC DBG_DONE
+    PRINTL 已结转履历（D0 表示暂无，今日结果在排班页）
+    FOR DBG_KIND, AME36_WORK_SPIRITS, AME36_WORK_DEFINED_MAX + 1
+        CALL AME36_ROSTER(CHARA, "HISTORY", 0, DBG_KIND)
+        SIF RESULT <= 0
+            RETURN RESULT
+        PRINTFORML %AME36_WORK_NAME(DBG_KIND)%　周期 D{RESULT:1}　实绩 D{RESULT:2}　完成 {RESULT:3} 份 / {RESULT:4} 分钟
+    NEXT
+    CALL AME36_ROSTER(CHARA, "BALANCE")
+    SIF RESULT <= 0
+        RETURN RESULT
+    DBG_N = RESULT:10
+    DBG_GAP = RESULT:5
+    DBG_DEBT = RESULT:6
+    DRAWLINE
+    PRINTFORML 近 {DBG_N} 日　规划出勤 {RESULT:2} 天　实际出勤 {RESULT:3} 天　规划连班 {RESULT:4} 天
+    PRINTFORML 工时额度 {RESULT:1} 分钟（每日目标 {AME36_RS_DAILY_TARGET}，上下限 ±{AME36_RS_BALANCE_CAP}）
+    PRINTFORML 评分间隔　花园 {RESULT:7}　书房 {RESULT:8}　采购 {RESULT:9}
+    FOR DBG_DAY, DBG_FIRST - DBG_N, DBG_FIRST
+        CALL AME36_ROSTER(CHARA, "RECENT", DBG_DAY)
+        SIF RESULT <= 0
+            RETURN RESULT
+        DBG_PLAN += RESULT:1
+        DBG_DONE += RESULT:2
+        PRINTFORML D{DBG_DAY}　规划 {RESULT:1}　实际 {RESULT:2}
+    NEXT
+    PRINTFORML 合计　规划 {DBG_PLAN}　实际 {DBG_DONE} 分钟（按基础时长）
+    DRAWLINE
+    DBG_LIMIT = GROUPMATCH(DBG_GAP, 3, AME36_RS_BUFFERED, AME36_RS_GAP_TWO) ? 2 # 1
+    IF DBG_GAP == 3
+        PRINT 管理怨灵连续完成至少 3 天
+    ELSEIF DBG_GAP < AME36_RS_GAP
+        PRINTFORM 管理怨灵连续完成 {DBG_GAP} 天
+    ELSE
+        DBG_USED = DBG_GAP == AME36_RS_GAP_TWO ? 2 # 1
+        PRINT 管理怨灵连续完成 0 天
+    ENDIF
+    PRINTFORML 　空缺已用 {DBG_USED}/{DBG_LIMIT} 天　欠班 {DBG_DEBT}/{AME36_RS_DEBT_MAX} 天
+    IF AME36_ROSTER_DUE(DBG_GAP | (DBG_DEBT << 3))
+        PRINTFORML D{DBG_FIRST} 已到强制期限（实际安排见排班页）
+    ELSE
+        PRINTFORML 若继续空缺，最迟 D{DBG_FIRST + DBG_LIMIT - DBG_USED} 应管理怨灵
+    ENDIF
+    RETURN 1
+
+;==================================================
+;调用确定性房间查询，不抽店，不检查或消费跳过
+;==================================================
+@AME36_DEBUG_SHOPS(DBG_ID, DBG_SEED)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC DBG_ID
+    #DIM DYNAMIC DBG_SEED
+    PRINTFORML 　　P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 1)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 2)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 3)}
+    RETURN 1
+
+;==================================================
+;按当日分钟显示，可保留超过午夜的小时。负数为无有效时刻
+;==================================================
+@AME36_DEBUG_HM(DBG_MIN)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTIONS
+    #DIM DYNAMIC DBG_MIN
+    SIF DBG_MIN < 0
+        RETURNF "—"
+    RETURNF TOSTR(DBG_MIN / 60, "00") + ":" + TOSTR(DBG_MIN % 60, "00")
+
+;==================================================
+;按上次实际同步读取。区分岗位、上一步、跨区途中和返程，不把临时撤下的零余额当作完成
+;==================================================
+@AME36_DEBUG_LIVE(CHARA, DBG_FIRST, DBG_SEED)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC CHARA
+    #DIM DYNAMIC DBG_FIRST
+    #DIM DYNAMIC DBG_SEED
+    #DIM DYNAMIC DBG_HERE
+    #DIM DYNAMIC DBG_ID
+    #DIM DYNAMIC DBG_KIND
+    #DIM DYNAMIC DBG_MINS
+    #DIM DYNAMIC DBG_STATE
+    #DIM DYNAMIC DBG_CLOCK
+    #DIM DYNAMIC DBG_START
+    #DIM DYNAMIC DBG_STOP
+    #DIM DYNAMIC DBG_AT
+    #DIM DYNAMIC DBG_SITE
+    DBG_HERE = CFLAG:CHARA:LOCATION_AMER
+    PRINTFORML D{DAY:DAYS_AMER}　%AME36_DEBUG_HM(TIME:MINUTES_AMER)%　阿燐 P{DBG_HERE}　玩家 P{CFLAG:MASTER:LOCATION_AMER}
+    IF DBG_FIRST != DAY:DAYS_AMER || TCVAR:CHARA:AME36_WK_DAY != DBG_FIRST
+        PRINTL 当前工作日未开放，暂不拼接行程与班次。
+        RETURN 0
+    ENDIF
+    DBG_CLOCK = TCVAR:CHARA:AME36_WK_CLOCK
+    DBG_START = TCVAR:CHARA:AME36_WK_ANCHOR
+    PRINTFORML 同步至 %AME36_DEBUG_HM(DBG_CLOCK)%　今日已开工 {DBG_START != 0}　停工条件 {AME36_WORK_BLOCKED(CHARA)}
+    PRINTFORML 采购面识门槛 {CFLAG:CHARA:HAS_MET_AMER != 0}　同行另需相识 {CFLAG:CHARA:AME36_ACQUAINTANCE != 0} 及同室可行动
+    SIF AME36_SHOP_MET_AT
+        PRINTFORML 今日初见回调 %AME36_DEBUG_HM(AME36_SHOP_MET_AT - 1)%
+    IF AME36_WK_LAST:0
+        PRINTFORML 最近完成　班号 {AME36_WK_LAST:0}　%AME36_DEBUG_HM(AME36_WK_LAST:1)%～%AME36_DEBUG_HM(AME36_WK_LAST:2)%　贡献 {AME36_WK_LAST:3}
+    ENDIF
+    IF AME36_TRIP_ID
+        IF AME36_TRIP_ID < 0
+            PRINTFORM 采购返程
+        ELSE
+            PRINTFORM 工作赶路
+        ENDIF
+        PRINTFORML 　班号 {ABS(AME36_TRIP_ID)}　终点 P{AME36_TRIP_TO}
+        IF AME36_TRIP_AT < 0 || !AME36_TRIP_PLACE
+            PRINTL 行程暂停，等待恢复
+        ELSEIF AME36_TRIP_EXIT
+            PRINTFORML 跨区途中　%AME36_DEBUG_HM(AME36_TRIP_AT)% 离开 P{AME36_TRIP_EXIT}，前往区域 {GET_MAPID(AME36_TRIP_TO)}
+        ELSEIF GET_MAPID(AME36_TRIP_PLACE) != GET_MAPID(AME36_TRIP_TO)
+            PRINTFORML 前往出区入口　上一步 P{AME36_TRIP_PLACE}　%AME36_DEBUG_HM(AME36_TRIP_AT)%
+        ELSE
+            PRINTFORML 目的区内赶路　上一步 P{AME36_TRIP_PLACE}　%AME36_DEBUG_HM(AME36_TRIP_AT)%
+        ENDIF
+        IF AME36_TRIP_ID < 0
+            CALL AME36_DEBUG_SHOPS(-AME36_TRIP_ID, DBG_SEED)
+            RETURN 1
+        ENDIF
+    ENDIF
+    CALL AME36_ROSTER(CHARA, "LIVE", DBG_FIRST)
+    SIF RESULT <= 0
+        RETURN RESULT
+    DBG_ID = RESULT:1
+    DBG_KIND = RESULT:2
+    DBG_MINS = RESULT:3
+    DBG_STATE = RESULT:4
+    IF !DBG_ID
+        PRINTL 今日无未结班次。请假、取消和跳过见排班页。
+        RETURN 1
+    ENDIF
+    PRINTFORML 队首　%AME36_WORK_NAME(DBG_KIND)%　班号 {DBG_ID}　基础 {DBG_MINS} 分钟　未结 {RESULT:6} 份
+    SIF DBG_KIND == AME36_WORK_SHOP
+        CALL AME36_DEBUG_SHOPS(DBG_ID, DBG_SEED)
+    IF DBG_STATE == AME36_RS_PENDING
+        CALL AME36_WORK_SITE(DBG_KIND, DBG_ID, DBG_SEED)
+        DBG_SITE = RESULT
+        PRINTFORML 未开工　计划目的地 P{DBG_SITE}
+        IF DBG_KIND == AME36_WORK_SHOP && !AME36_TRIP_ID
+            DBG_AT = DBG_START
+            IF !DBG_AT
+                CALL AME36_WORK_DEFINITION(DBG_KIND)
+                DBG_AT = AME36_SHOP_DEPART(DBG_HERE, DBG_SITE, RESULT:1)
+            ENDIF
+            PRINTFORML 预计出发 %AME36_DEBUG_HM(DBG_AT)%　须在节点前面识，跳过后不补发
+        ENDIF
+        RETURN 1
+    ENDIF
+    IF ABS(TCVAR:CHARA:AME36_WK_ID) != DBG_ID
+        PRINTL 在岗编号与队首不一致，暂不显示进度。
+        RETURN 0
+    ENDIF
+    PRINTFORML 实际开工 %AME36_DEBUG_HM(AME36_WK_STARTED)%　有效工时 {MAX(0, DBG_CLOCK - DBG_START)} 分钟　预计结束 %AME36_DEBUG_HM(TCVAR:CHARA:AME36_WK_DUE)%
+    PRINTFORML 职场 P{CFLAG:CHARA:JOB_PLACE_AMER}　帮工贡献 {TCVAR:CHARA:JOB_HELP_AMER}
+    IF TCVAR:CHARA:AME36_WK_ID < 0
+        PRINTL 暂撤或暂停，当前本体余额不代表进度。
+    ELSE
+        PRINTFORML 剩余工作量 {BASE:CHARA:WORK_REMAINING_AMER} / {MAXBASE:CHARA:WORK_REMAINING_AMER}
+    ENDIF
+    IF DBG_KIND == AME36_WORK_SHOP
+        DBG_STOP = AME36_SHOP_INDEX(DBG_CLOCK - DBG_START, DBG_MINS)
+        PRINTFORML 当前第 {DBG_STOP + 1}/4 站　本站截至 %AME36_DEBUG_HM(DBG_START + AME36_SHOP_BOUNDARY(DBG_STOP, DBG_MINS))%
+    ENDIF
+    RETURN 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;M032 本地移动记录。正式代码仅在已决定落位或完成同步时可选调用
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;私有静态数组仅在本次运行保留。0～9列依次为日、分钟、起终点、类别、带方向班号、方式、补算、预计和实际分钟
+;外部变化借最后两列存上次观察分钟和负一。正班号为工作，负班号为采购返程
+;==================================================
+@AME36_DEBUG_TRACE(TR_EVENT, CHARA, TR_TO = 0, TR_AT = -1, TR_JOB = 0, TR_MODE = 0, TR_COST = 0, TR_SPENT = 0)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIMS DYNAMIC TR_EVENT
+    #DIM DYNAMIC CHARA
+    #DIM DYNAMIC TR_TO
+    #DIM DYNAMIC TR_AT
+    #DIM DYNAMIC TR_JOB
+    #DIM DYNAMIC TR_MODE
+    #DIM DYNAMIC TR_COST
+    #DIM DYNAMIC TR_SPENT
+    #DIM DYNAMIC TR_SAVE
+    #DIM DYNAMIC TR_HERE
+    #DIM DYNAMIC TR_FROM_AT
+    #DIM DYNAMIC TR_KIND
+    #DIM DYNAMIC TR_SLOT
+    #DIM TR_ROWS, 1024, 10
+    #DIM TR_COUNT
+    #DIM TR_VISITS, 1200
+    #DIM TR_STAY, 1200
+    #DIM TR_DAY
+    #DIM TR_PLACE
+    #DIM TR_SEEN
+    #DIM TR_ENTER
+    TR_SAVE = RESULT
+    SIF !AME36_ROSTER_OWNER(CHARA)
+        RETURN TR_SAVE
+    IF TR_EVENT == "查询"
+        CALL AME36_DEBUG_TRACE_MENU(TR_ROWS, TR_COUNT, TR_VISITS, TR_STAY, TR_PLACE, TR_ENTER, TR_SEEN)
+        RETURN TR_SAVE
+    ENDIF
+    SIF DAY:DAYS_AMER < 1
+        RETURN TR_SAVE
+    TR_HERE = CFLAG:CHARA:LOCATION_AMER
+    SIF TR_AT < 0
+        TR_AT = TIME:MINUTES_AMER
+    TR_FROM_AT = MAX(0, TR_AT - TR_SPENT)
+    ;--------------------------------------------------
+    ;日界不跨夜计时。新局或读档不沿用旧基准，保留正常连续日期的环形明细
+    ;--------------------------------------------------
+    IF TR_DAY != DAY:DAYS_AMER
+        IF TR_DAY > DAY:DAYS_AMER
+            TR_COUNT = 0
+            VARSET TR_VISITS
+            VARSET TR_STAY
+        ELSEIF INRANGE(TR_PLACE, 1, 1199)
+            TR_STAY:TR_PLACE += MAX(0, TR_SEEN - TR_ENTER)
+        ENDIF
+        TR_DAY = DAY:DAYS_AMER
+        TR_PLACE = TR_HERE
+        TR_ENTER = TR_FROM_AT
+        TR_SEEN = TR_FROM_AT
+    ENDIF
+    SIF TR_EVENT == "日初"
+        RETURN TR_SAVE
+    ;--------------------------------------------------
+    ;先核对实际起点。来源未确认时只结算到上次观察，不向未知区间分摊停留时间
+    ;--------------------------------------------------
+    IF TR_PLACE != TR_HERE
+        SIF INRANGE(TR_PLACE, 1, 1199)
+            TR_STAY:TR_PLACE += MAX(0, TR_SEEN - TR_ENTER)
+        TR_SLOT = TR_COUNT % 1024
+        TR_ROWS:TR_SLOT:0 = TR_DAY, MAX(TR_SEEN, TR_FROM_AT), TR_PLACE, TR_HERE, 0, 0, 0, 0, TR_SEEN, -1
+        TR_COUNT ++
+        TR_PLACE = TR_HERE
+        TR_ENTER = TR_FROM_AT
+        TR_SEEN = TR_FROM_AT
+        SIF INRANGE(TR_PLACE, 1, 1199)
+            TR_VISITS:TR_PLACE ++
+    ENDIF
+    IF TR_EVENT == "观察"
+        SIF TR_AT < TR_SEEN
+            TR_ENTER = TR_AT
+        TR_SEEN = TR_AT
+        RETURN TR_SAVE
+    ENDIF
+    SIF TR_HERE == TR_TO
+        RETURN TR_SAVE
+    SELECTCASE TR_EVENT
+        CASE "日程"
+            TR_KIND = AME36_ROUTE_PRIORITY == AME36_PLAN_URGENT ? 2 # 1
+        CASE "猫车"
+            TR_KIND = 3
+        CASE "工作"
+            TR_KIND = TCVAR:CHARA:AME36_WK_ANCHOR ? 5 # 4
+            SIF TCVAR:CHARA:AME36_WK_ID
+                TR_KIND = 6
+            SIF TR_JOB < 0
+                TR_KIND = 7
+        CASE "采购换站"
+            TR_KIND = 8
+        CASE "跨区出发"
+            TR_KIND = 9
+        CASE "中断退回"
+            TR_KIND = 10
+        CASE "留宿恢复"
+            TR_KIND = 11
+        CASE "收工落点恢复"
+            TR_KIND = 12
+        CASEELSE
+            RETURN TR_SAVE
+    ENDSELECT
+    ;--------------------------------------------------
+    ;行程时间不计入房间停留。抵达时再结算上一段，避免逐次刷新后回补旧节点造成重复
+    ;--------------------------------------------------
+    SIF INRANGE(TR_HERE, 1, 1199)
+        TR_STAY:TR_HERE += MAX(0, TR_FROM_AT - TR_ENTER)
+    TR_SLOT = TR_COUNT % 1024
+    TR_ROWS:TR_SLOT:0 = TR_DAY, TR_AT, TR_HERE, TR_TO, TR_KIND, TR_JOB, TR_MODE, (TR_AT < TIME:MINUTES_AMER), TR_COST, TR_SPENT
+    TR_COUNT ++
+    TR_ENTER = TR_AT
+    TR_SEEN = TR_AT
+    TR_PLACE = TR_TO
+    SIF INRANGE(TR_TO, 1, 1199)
+        TR_VISITS:TR_TO ++
+    RETURN TR_SAVE
+
+;==================================================
+;只读取环形记录及累计值。按写入顺序展开索引，再分页显示。最近工作按带方向的稳定编号筛选
+;==================================================
+@AME36_DEBUG_TRACE_MENU(TR_ROWS, TR_COUNT, TR_VISITS, TR_STAY, TR_PLACE, TR_ENTER, TR_SEEN)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM REF TR_ROWS, 0, 0
+    #DIM REF TR_VISITS, 0
+    #DIM REF TR_STAY, 0
+    #DIM DYNAMIC TR_COUNT
+    #DIM DYNAMIC TR_PLACE
+    #DIM DYNAMIC TR_ENTER
+    #DIM DYNAMIC TR_SEEN
+    #DIM DYNAMIC TR_TOP
+    #DIM DYNAMIC TR_FIRST
+    #DIM DYNAMIC TR_LAST
+    #DIM DYNAMIC TR_I
+    #DIM DYNAMIC TR_SLOT
+    #DIM DYNAMIC TR_FILTER
+    #DIM DYNAMIC TR_DATE
+    #DIM DYNAMIC TR_PAGE
+    #DIM DYNAMIC TR_PAGES
+    #DIM DYNAMIC TR_MATCH, 1200
+    #DIM DYNAMIC TR_N
+    #DIM DYNAMIC TR_MINS
+    #DIM CONST TR_SIZE = 12
+    #DIMS CONST TR_TITLES = "", "今日顺序", "最近工作行程", "工作及采购", "自由日程及救援", "外部移位", "地点统计", "按日明细"
+    TR_TOP = LINECOUNT
+    TR_FIRST = MAX(0, TR_COUNT - 1024)
+    TR_FILTER = 1
+    TR_DATE = DAY:DAYS_AMER
+    FOR TR_I, TR_FIRST, TR_COUNT
+        TR_SLOT = TR_I % 1024
+        SIF TR_ROWS:TR_SLOT:5
+            TR_LAST = TR_ROWS:TR_SLOT:5
+    NEXT
+    WHILE 1
+        TR_N = 0
+        IF TR_FILTER == 6
+            FOR TR_I, 1, 1200
+                SIF !TR_VISITS:TR_I && !TR_STAY:TR_I && TR_I != TR_PLACE
+                    CONTINUE
+                TR_MATCH:TR_N = TR_I
+                TR_N ++
+            NEXT
+        ELSE
+            FOR TR_I, TR_FIRST, TR_COUNT
+                TR_SLOT = TR_I % 1024
+                SELECTCASE TR_FILTER
+                    CASE 1, 7
+                        SIF TR_ROWS:TR_SLOT:0 != TR_DATE
+                            CONTINUE
+                    CASE 2
+                        SIF !TR_LAST || TR_ROWS:TR_SLOT:5 != TR_LAST
+                            CONTINUE
+                    CASE 3
+                        SIF !TR_ROWS:TR_SLOT:5
+                            CONTINUE
+                    CASE 4
+                        SIF !GROUPMATCH(TR_ROWS:TR_SLOT:4, 1, 2, 3, 11)
+                            CONTINUE
+                    CASE 5
+                        SIF TR_ROWS:TR_SLOT:4 != 0
+                            CONTINUE
+                ENDSELECT
+                TR_MATCH:TR_N = TR_SLOT
+                TR_N ++
+            NEXT
+        ENDIF
+        TR_PAGES = MAX(1, (TR_N + TR_SIZE - 1) / TR_SIZE)
+        TR_PAGE = LIMIT(TR_PAGE, 0, TR_PAGES - 1)
+        PRINTFORM 【阿燐移动记录 · %TR_TITLES:TR_FILTER%】
+        SIF TR_FILTER == 1 || TR_FILTER == 7
+            PRINTFORM 　D{TR_DATE}
+        PRINTFORML 　{TR_N} 条　第 {TR_PAGE + 1}/{TR_PAGES} 页
+        IF TR_COUNT
+            PRINTFORML 明细保留 D{TR_ROWS:(TR_FIRST % 1024):0}～D{TR_ROWS:((TR_COUNT - 1) % 1024):0}　最近 {TR_COUNT - TR_FIRST}/1024 条　已覆盖 {TR_FIRST} 条
+        ENDIF
+        DRAWLINE
+        IF TR_FILTER == 6
+            PRINTL 本次运行累计 · 初始落点不算到访，未知区间不计停留，特殊位置单列
+        ELSE
+            PRINTL 时间为节点时刻，耗时按预计／实际分钟显示。外部移位只列观察区间。
+        ENDIF
+        SIF !TR_N
+            PRINTL 暂无符合条件的记录。
+        FOR TR_I, TR_PAGE * TR_SIZE, MIN(TR_N, (TR_PAGE + 1) * TR_SIZE)
+            TR_SLOT = TR_MATCH:TR_I
+            IF TR_FILTER == 6
+                IF GROUPMATCH(TR_SLOT % 100, 0, 97, 98, 99) || TR_SLOT >= GMF_EFFECTIVE_MAXROOM(TR_SLOT / 100)
+                    PRINTFORML 特殊位置 P{TR_SLOT}　进入 {TR_VISITS:TR_SLOT} 次
+                ELSE
+                    TR_MINS = TR_STAY:TR_SLOT
+                    SIF TR_SLOT == TR_PLACE
+                        TR_MINS += MAX(0, TR_SEEN - TR_ENTER)
+                    PRINTFORML P{TR_SLOT}　到访 {TR_VISITS:TR_SLOT} 次　停留 {TR_MINS} 分钟
+                ENDIF
+            ELSE
+                CALL AME36_DEBUG_TRACE_LINE(TR_ROWS, TR_SLOT)
+            ENDIF
+        NEXT
+        DRAWLINE
+        PRINTL [1] 今日　[2] 最近工作行程　[3] 工作及采购　[4] 自由日程及救援
+        PRINTL [5] 外部移位　[6] 地点统计　[7] 按日查询
+        PRINTL [8] 上一页　[9] 下一页　[0] 返回
+        INPUTS
+        SELECTCASE RESULTS
+            CASE "0"
+                CLEARLINE LINECOUNT - TR_TOP
+                RETURN 0
+            CASE "1", "2", "3", "4", "5", "6"
+                TR_FILTER = TOINT(RESULTS)
+                TR_DATE = DAY:DAYS_AMER
+                TR_PAGE = 0
+            CASE "7"
+                PRINTL 请输入绝对游戏日（0 取消）
+                INPUT
+                IF INRANGE(RESULT, 1, AME36_RS_DAY_MAX)
+                    TR_FILTER = 7
+                    TR_DATE = RESULT
+                    TR_PAGE = 0
+                ENDIF
+            CASE "8"
+                TR_PAGE --
+            CASE "9"
+                TR_PAGE ++
+        ENDSELECT
+        CLEARLINE LINECOUNT - TR_TOP
+    WEND
+
+;==================================================
+;直接抵达只显示起终点。跨区段显示离开和抵达时刻，途中坐标不作普通房间
+;==================================================
+@AME36_DEBUG_TRACE_LINE(TR_ROWS, TR_SLOT)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM REF TR_ROWS, 0, 0
+    #DIM DYNAMIC TR_SLOT
+    #DIM DYNAMIC TR_AT
+    #DIM DYNAMIC TR_KIND
+    #DIM DYNAMIC TR_JOB
+    #DIM DYNAMIC TR_FROM
+    #DIM DYNAMIC TR_TO
+    #DIMS CONST TR_NAMES = "外部移位", "日程", "家庭救援", "猫车", "首班", "换班", "复岗", "采购返程", "采购换站", "跨区出发", "中断退回", "留宿恢复", "收工落点恢复"
+    #DIMS CONST TR_MODES = "独行", "普通同行", "TSP同行", "明确拒绝", "共同换站"
+    TR_AT = TR_ROWS:TR_SLOT:1
+    TR_FROM = TR_ROWS:TR_SLOT:2
+    TR_TO = TR_ROWS:TR_SLOT:3
+    TR_KIND = TR_ROWS:TR_SLOT:4
+    TR_JOB = TR_ROWS:TR_SLOT:5
+    PRINTFORM D{TR_ROWS:TR_SLOT:0}　
+    IF !TR_KIND
+        PRINTFORML %AME36_DEBUG_HM(TR_ROWS:TR_SLOT:8)%～%AME36_DEBUG_HM(TR_AT)%　P{TR_FROM} → P{TR_TO}　外部移位 · 来源未确认
+        RETURN 0
+    ENDIF
+    SIF TR_ROWS:TR_SLOT:9 > 0
+        PRINTFORM %AME36_DEBUG_HM(TR_AT - TR_ROWS:TR_SLOT:9)%～
+    PRINTFORM %AME36_DEBUG_HM(TR_AT)%　P{TR_FROM} → P{TR_TO}　%TR_NAMES:TR_KIND%
+    SIF TR_FROM / 100 != TR_TO / 100
+        PRINT 　跨区
+    SIF TR_JOB
+        PRINTFORM 　班号 {ABS(TR_JOB)}
+    SIF TR_JOB < 0 && TR_KIND != 7
+        PRINT 　返程
+    SIF TR_KIND <= 9
+        PRINTFORM 　%TR_MODES:(TR_ROWS:TR_SLOT:6)%
+    PRINTFORM 　{TR_ROWS:TR_SLOT:8}/{TR_ROWS:TR_SLOT:9} 分
+    SIF TR_ROWS:TR_SLOT:7
+        PRINT 　补算
+    PRINTL
+    RETURN 0

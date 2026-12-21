@@ -25,7 +25,7 @@
 
 ;==================================================
 ;工作定义。成功后RESULT:1～7依次为预计首班分钟、基础分钟、工作量、工种、工资倍率、帮工模式、职场房间
-;采购地点由后续路线提供，房间返回0。工种沿用M041对应的能力映射
+;采购地点由M046按站次提供，房间返回0。工种沿用M041对应的能力映射
 ;==================================================
 @AME36_WORK_DEFINITION(RS_KIND)
 	#LOCALSIZE 1
@@ -329,6 +329,8 @@
 				RETURN AME36_RS_INVALID
 			SIF !INRANGE(RS_BUF:(RS_P + AME36_RS_MINUTES), 1, AME36_RS_MINS_MAX) || !INRANGE(RS_BUF:(RS_P + AME36_RS_ORIGIN), AME36_RS_NORMAL, AME36_RS_STORY)
 				RETURN AME36_RS_INVALID
+			SIF RS_BUF:(RS_P + AME36_RS_KIND) == AME36_WORK_SHOP && RS_BUF:(RS_P + AME36_RS_MINUTES) < 4
+				RETURN AME36_RS_INVALID
 			RS_JOB = RS_BUF:(RS_P + AME36_RS_ID)
 			SIF (RS_JOB >> 10) != RS_BUF:AME36_RS_FIRST + RS_D - 1 || !INRANGE(RS_JOB & AME36_RS_SEQ_MAX, 1, RS_SEQ)
 				RETURN AME36_RS_INVALID
@@ -376,6 +378,8 @@
 	SIF RS_BUF:AME36_RS_USED >= AME36_RS_CAPACITY
 		RETURN AME36_RS_FULL
 	SIF RS_POS < 0 || RS_POS > (RS_AT:(RS_D + 1) - RS_AT:RS_D) / AME36_RS_WIDTH + 1
+		RETURN AME36_RS_BAD_INPUT
+	SIF RS_KIND == AME36_WORK_SHOP && INRANGE(RS_MINS, 1, 3)
 		RETURN AME36_RS_BAD_INPUT
 	SIF RS_MINS < 0 || !INRANGE(RS_SOURCE, AME36_RS_NORMAL, AME36_RS_STORY)
 		RETURN AME36_RS_BAD_INPUT
@@ -537,12 +541,13 @@
 	RETURN 1
 
 ;==================================================
-;公开入口。INIT建空表，GENERATE填空，ADVANCE结转并补尾，REBUILD从指定日重排
+;公开入口。INIT建空表，GENERATE填空，ADVANCE结转并补尾，ROLL含跨日补算，REBUILD从指定日重排
+;STORY与PROBE由M047调用。RS_EDIT指定操作，RS_SOURCE传日内位置，PROBE只做试排
 ;INFO/DAY/GET/FIND/HISTORY/RECENT/BALANCE/PREVIEW/LIVE只读。规划命令均在本次调用内统一提交
 ;INSERT以日内序号定位，START/FINISH/CANCEL/SKIP/REMOVE使用稳定编号。CLOSE必须指定当前首日
 ;RS_BUF仅存本次调用的展开字段，RS_RAW仅存压缩快照，RS_AT只在校验时重建，不跨角色、读档或日期保留游标
 ;==================================================
-@AME36_ROSTER(CHARA, RS_OP, RS_DATE = 0, RS_KEY = 0, RS_KIND = 0, RS_MINS = 0, RS_SOURCE = 0)
+@AME36_ROSTER(CHARA, RS_OP, RS_DATE = 0, RS_KEY = 0, RS_KIND = 0, RS_MINS = 0, RS_SOURCE = 0, RS_EDIT = "")
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
 	#DIM DYNAMIC CHARA
@@ -564,6 +569,7 @@
 	#DIM DYNAMIC RS_FIRST_OPEN
 	#DIM DYNAMIC RS_LIVE_COUNT
 	#DIMS DYNAMIC RS_OP
+	#DIMS DYNAMIC RS_EDIT
 	SIF !AME36_ROSTER_OWNER(CHARA)
 		RETURN AME36_RS_BAD_CHARA
 	RS_FROM = -1
@@ -634,7 +640,7 @@
 			CASE "DAY"
 				RETURN 1, RS_BUF:(AME36_RS_DAILY + RS_D), RS_COUNT
 			;--------------------------------------------------
-			;只读取得首个待执行或进行中的工作。返回编号、类型、分钟、状态、日标志和未结项数
+			;只读取得首个待执行或进行中的工作。返回编号、类型、分钟、状态、日标志、未结项数和只读种子
 			;--------------------------------------------------
 			CASE "LIVE"
 				FOR RS_P, RS_AT:RS_D, RS_AT:(RS_D + 1), AME36_RS_WIDTH
@@ -645,11 +651,11 @@
 					RS_LIVE_COUNT ++
 				NEXT
 				SIF !RS_LIVE_COUNT
-					RETURN 1, 0, 0, 0, 0, RS_BUF:(AME36_RS_DAILY + RS_D), 0
+					RETURN 1, 0, 0, 0, 0, RS_BUF:(AME36_RS_DAILY + RS_D), 0, RS_BUF:AME36_RS_SEED
 				RS_P = RS_FIRST_OPEN
-				RETURN 1, RS_BUF:(RS_P + AME36_RS_ID), RS_BUF:(RS_P + AME36_RS_KIND), RS_BUF:(RS_P + AME36_RS_MINUTES), RS_BUF:(RS_P + AME36_RS_STATE), RS_BUF:(AME36_RS_DAILY + RS_D), RS_LIVE_COUNT
+				RETURN 1, RS_BUF:(RS_P + AME36_RS_ID), RS_BUF:(RS_P + AME36_RS_KIND), RS_BUF:(RS_P + AME36_RS_MINUTES), RS_BUF:(RS_P + AME36_RS_STATE), RS_BUF:(AME36_RS_DAILY + RS_D), RS_LIVE_COUNT, RS_BUF:AME36_RS_SEED
 			;--------------------------------------------------
-			;旧请假入口或跨日遗留的未执行班次。整组取消和后续重排在同一副本上提交
+			;请假、不可抗力或跨日遗留的未执行班次。整组取消和后续重排在同一副本上提交
 			;--------------------------------------------------
 			CASE "DAYOFF", "EXPIRE"
 				SIF RS_D || !RS_BUF:AME36_RS_DAILY
@@ -670,6 +676,12 @@
 					RS_BUF:AME36_RS_DAILY = AME36_RS_PLANNED | AME36_RS_LEAVE
 				RS_FROM = 0
 				RS_RETURN = 1
+			CASE "STORY", "PROBE"
+				SIF RS_BUF:AME36_RS_FIRST != DAY:DAYS_AMER || !RS_BUF:(AME36_RS_DAILY + RS_D)
+					RETURN AME36_RS_CONFLICT
+				CALL AME36_STORY_EDIT(RS_BUF, RS_AT, RS_D, RS_EDIT, RS_KEY, RS_KIND, RS_MINS, RS_SOURCE)
+				RS_RETURN = RESULT
+				RS_FROM = RS_D
 			CASE "PREVIEW"
 				CALL AME36_ROSTER_PREVIEW(RS_BUF, RS_AT, RS_D, RS_KEY)
 				SIF RESULT <= 0
@@ -716,9 +728,25 @@
 							RS_FROM = -1
 					NEXT
 				ENDIF
-			CASE "CLOSE", "ADVANCE"
+			CASE "CLOSE", "ADVANCE", "ROLL"
 				SIF RS_D
 					RETURN AME36_RS_CONFLICT
+				IF RS_OP == "ROLL"
+					;--------------------------------------------------
+					;跨日补算、回收和补尾同一次发布。只有真的取消余班才重排，队首未面识跳过不改变后续日期
+					;--------------------------------------------------
+					RS_FROM = AME36_RS_DAYS
+					FOR RS_P, AME36_RS_ROWS, RS_AT:1, AME36_RS_WIDTH
+						SIF RS_BUF:(RS_P + AME36_RS_STATE) > AME36_RS_ACTIVE
+							CONTINUE
+						IF RS_KEY && RS_FROM == AME36_RS_DAYS && RS_BUF:(RS_P + AME36_RS_STATE) == AME36_RS_PENDING && RS_BUF:(RS_P + AME36_RS_KIND) == AME36_WORK_SHOP
+							RS_BUF:(RS_P + AME36_RS_STATE) = AME36_RS_SKIPPED
+						ELSE
+							RS_BUF:(RS_P + AME36_RS_STATE) = AME36_RS_CANCELLED
+							RS_FROM = 0
+						ENDIF
+					NEXT
+				ENDIF
 				CALL AME36_ROSTER_CLOSE(RS_BUF, RS_AT)
 				RS_RETURN = RESULT
 				SIF RS_OP == "ADVANCE"
@@ -738,12 +766,12 @@
 		;--------------------------------------------------
 		IF !RS_BUF:AME36_RS_REVISION
 			VARSET RS_AT, AME36_RS_ROWS
-		ELSEIF RS_OP == "ADVANCE"
+		ELSEIF GROUPMATCH(RS_OP, "ADVANCE", "ROLL", "STORY", "PROBE")
 			CALL AME36_ROSTER_REINDEX(RS_BUF, RS_AT)
 			SIF RESULT <= 0
 				RETURN RESULT
 		ENDIF
-		CALL AME36_ROSTER_PLAN(RS_BUF, RS_AT, RS_FROM)
+		CALL AME36_ROSTER_PLAN(RS_BUF, RS_AT, RS_FROM, RS_OP == "PROBE")
 		SIF RESULT < 0
 			RETURN RESULT
 		SIF !RESULT && (RS_OP == "GENERATE" || RS_OP == "REBUILD")
@@ -756,6 +784,8 @@
 	CALL AME36_ROSTER_PACK(RS_BUF, RS_RAW)
 	SIF RESULT <= 0
 		RETURN RESULT
+	SIF RS_OP == "PROBE"
+		RETURN RS_RETURN
 	;--------------------------------------------------
 	;只发布相对偏移0～34的完整快照，绝不回写临时展开数组
 	;--------------------------------------------------
@@ -991,12 +1021,13 @@
 ;内部整批规划。RS_FROM为首个可重排日的偏移，传窗口长度时只填空缺
 ;RS_FIXED保留既有承诺和受保护日期，RS_OUT依日顺序收集结果，校验后由公开入口提交
 ;==================================================
-@AME36_ROSTER_PLAN(RS_BUF, RS_AT, RS_FROM)
+@AME36_ROSTER_PLAN(RS_BUF, RS_AT, RS_FROM, RS_STRICT = 0)
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
 	#DIM REF RS_BUF, 0
 	#DIM REF RS_AT, 0
 	#DIM DYNAMIC RS_FROM
+	#DIM DYNAMIC RS_STRICT
 	#DIM DYNAMIC RS_D
 	#DIM DYNAMIC RS_I
 	#DIM DYNAMIC RS_J
@@ -1074,6 +1105,8 @@
 		RS_MASK = RS_FIXED:RS_D
 		RS_TIME = 0
 		IF RS_MASK >= 0
+			SIF RS_STRICT && RS_D >= RS_FROM && RS_DUE && !(RS_MASK & AME36_RS_SPIRIT_BIT)
+				RETURN AME36_RS_CONFLICT
 			RS_FLAGS = RS_BUF:(AME36_RS_DAILY + RS_D)
 			SIF RS_D >= RS_FROM
 				RS_FLAGS = (RS_FLAGS & (AME36_RS_PLANNED | AME36_RS_LEAVE | AME36_RS_LOCK)) | RS_DUE

@@ -51,6 +51,7 @@
     #DIM DYNAMIC WK_WAIT
     #DIM DYNAMIC DESTINATION
     #DIM DYNAMIC CAN_RIDE
+    #DIM DYNAMIC RIDE_MINUTES
     RESETCOLOR
     LOCAL = LINECOUNT
     LOCALS = 「有什么事情嘛、%CALLNAME:MASTER%/
@@ -58,31 +59,33 @@
     ;今天有工作，但还没开始
     ;--------------------------------------------------
     IF AME36_TRIP_ID && TCVAR:AME36_WK_DAY == DAY:DAYS_AMER
-        LOCALS += "咱正赶去工作呢"
+        IF AME36_TRIP_ID < 0
+            LOCALS += "咱采购完了，正要回地底呢"
+        ELSE
+            LOCALS += "咱正赶去工作呢"
+        ENDIF
     ELSEIF TCVAR:JOB_START_AMER > 0 && TIME:MINUTES_AMER < TCVAR:JOB_START_AMER
         LOCALS += "今天的工作还没开始呢"
-        HAS_WORK = 1
     ;--------------------------------------------------
     ;正在工作
     ;--------------------------------------------------
     ELSEIF CFLAG:ACTION_AMER == 5
         LOCALS += "咱正忙着工作呢"
-        HAS_WORK = 1
     ;--------------------------------------------------
     ;今天的工作已经结束了
     ;--------------------------------------------------
     ELSEIF (TCVAR:JOB_END_AMER > 0 && TIME:MINUTES_AMER >= TCVAR:JOB_END_AMER) || (TCVAR:AME36_WK_ANCHOR && TCVAR:AME36_WK_DAY == DAY:DAYS_AMER)
         LOCALS += "今天的工作已经做完啦、要一起玩些什么嘛"
     ;--------------------------------------------------
-    ;今天要求阿燐请假了
-    ;--------------------------------------------------
-    ELSEIF TCVAR:JOB_START_AMER == -2
-        LOCALS += @"今天为%CALLNAME:MASTER%请假了、接下来去哪里呢"
-    ;--------------------------------------------------
-    ;今天没有工作
+    ;日历对休息与请假都使用负一。按当天排班区分，剧情覆盖后不再沿用请假对白
     ;--------------------------------------------------
     ELSE
-        LOCALS += "今天咱放假、要好好休息还是出去玩呢"
+        CALL AME36_ROSTER(TARGET, "DAY", DAY:DAYS_AMER)
+        IF RESULT > 0 && (RESULT:1 & AME36_RS_LEAVE)
+            LOCALS += @"今天为%CALLNAME:MASTER%请假了、接下来去哪里呢"
+        ELSE
+            LOCALS += "今天咱放假、要好好休息还是出去玩呢"
+        ENDIF
     ENDIF
     LOCALS += "」" 
     CALL SPTALK, 36, "通常", 0, LOCALS, 1
@@ -95,11 +98,13 @@
     ELSE
         CALL AME36_CONDITIONAL_PRINT("[0]TBD", 0)
     ENDIF
+    CALL AME36_WORK_CAN_LEAVE(TARGET)
+    HAS_WORK = RESULT
     IF HAS_WORK
-        CALL AME36_WORK_CAN_LEAVE(TARGET)
-        HAS_WORK = RESULT
+        PRINTFORML [1]今天的工作可以请假嘛（本月剩余{RESULT:1}天，需{RESULT:3}分钟）
+    ELSE
+        CALL AME36_CONDITIONAL_PRINT("[1]今天的工作可以请假嘛", 0)
     ENDIF
-    CALL AME36_CONDITIONAL_PRINT("[1]今天的工作可以请假嘛", HAS_WORK && AME36_FALL_STATE() > 1)
     CALL AME36_WORK_WAIT(TARGET)
     WK_WAIT = RESULT
     SIF WK_WAIT > 0
@@ -184,13 +189,11 @@
                         TFLAG:COM_BRANCH_AMER = 0
                         RETURN 1
                     ENDIF
-                    IF RESULT == 1
-                        TIME:MINUTES_AMER += 1
-                    ELSE
-                        TIME:MINUTES_AMER += 2
-                    ENDIF
+                    RIDE_MINUTES = RESULT == 1 ? 1 # 2
+                    TIME:MINUTES_AMER += RIDE_MINUTES
                     CALL AME36_ROUTE_CLEAR
                     AME36_PLAN_AVAILABLE = DAY:DAYS_AMER * 1440 + TIME:MINUTES_AMER
+                    TRYCALLFORM AME36_DEBUG_TRACE, "猫车", TARGET, DESTINATION, TIME:MINUTES_AMER, 0, 1, RIDE_MINUTES, RIDE_MINUTES
                     CALL AME36_RIDE_ARRIVE(TARGET, DESTINATION)
                     RETURN 1
                 ENDIF
@@ -203,40 +206,8 @@
     ;--------------------------------------------------
     ;思慕每月可以请假1天，恋慕2天，恋人3天
     ;--------------------------------------------------
-    ELSEIF RESULTS == "1" && HAS_WORK && AME36_FALL_STATE() > 1
-        SELECTCASE AME36_FALL_STATE()
-            CASE 2
-                IF CFLAG:AME36_LEAVE_DAYS == 0
-                    TFLAG:COM_BRANCH_AMER = 11
-                    GOTO DAY_OFF
-                ELSE
-                    TFLAG:COM_BRANCH_AMER = 12
-                ENDIF
-            CASE 3
-                IF CFLAG:AME36_LEAVE_DAYS == 0
-                    TFLAG:COM_BRANCH_AMER = 13
-                    GOTO DAY_OFF
-                ELSEIF CFLAG:AME36_LEAVE_DAYS == 1
-                    TFLAG:COM_BRANCH_AMER = 14
-                    GOTO DAY_OFF
-                ELSE
-                    TFLAG:COM_BRANCH_AMER = 15
-                ENDIF
-            CASE 4, 5
-                IF CFLAG:AME36_LEAVE_DAYS == 0
-                    TFLAG:COM_BRANCH_AMER = 16
-                    GOTO DAY_OFF
-                ELSEIF CFLAG:AME36_LEAVE_DAYS == 1
-                    TFLAG:COM_BRANCH_AMER = 17
-                    GOTO DAY_OFF
-                ELSEIF CFLAG:AME36_LEAVE_DAYS == 2
-                    TFLAG:COM_BRANCH_AMER = 18
-                    GOTO DAY_OFF
-                ELSE
-                    TFLAG:COM_BRANCH_AMER = 19
-                ENDIF
-        ENDSELECT
-        RETURN 1
+    ELSEIF RESULTS == "1" && HAS_WORK
+        GOTO DAY_OFF
     ELSEIF RESULTS == "3" && WK_WAIT > 0
         CALL AME36_WORK_WAIT(TARGET, 1)
         SIF RESULT > 0
@@ -248,21 +219,16 @@
     CLEARLINE LINECOUNT - LOCAL
     RESTART
     ;--------------------------------------------------
-    ;请假的处理
+    ;提交前再次核对资格。保留既有分支号及耗时，失败不消费本次额度
     ;--------------------------------------------------
     $DAY_OFF
     CALL AME36_WORK_TAKE_LEAVE(TARGET)
-    IF !RESULT
+    IF RESULT <= 0
         TFLAG:COM_BRANCH_AMER = 0
+        PRINTFORML 今天无法请假，本次未扣除额度。
         RETURN 1
     ENDIF
-    SIF GROUPMATCH(TFLAG:COM_BRANCH_AMER, 14, 18)
-        TIME:MINUTES_AMER += 5
-    CFLAG:AME36_LEAVE_DAYS += 1
-    BASE:WORK_REMAINING_AMER = 0
-    TCVAR:JOB_START_AMER = -2
-    TCVAR:JOB_END_AMER = -2
-    TIME:MINUTES_AMER += 5
+    PRINTFORML 已取消阿燐今天的全部工作。本月还可请假{RESULT:1}天。
     RETURN 1
 
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
@@ -730,7 +696,7 @@
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
 ;==================================================
-;阿燐专用覆写。沿用本体前置检查及后续EXTRASOURCE分发
+;阿燐专用覆写。取消返回负数，直接结束SOURCE_CHECK，避免普通失败及后续奖励
 ;==================================================
 @M_KOJO_AME_OVERRIDE_COM_K36_304
     #LOCALSIZE 1
@@ -739,15 +705,32 @@
     #DIM DYNAMIC WORK_SKILL
     #DIM DYNAMIC WORK_EXP
     #DIM DYNAMIC HELP_AMOUNT
-    WORK_KIND = CFLAG:TARGET:JOB_TYPE_AMER
-    SIF TCVAR:TARGET:JOB_HELP_MODE_AMER == 1 || BASE:TARGET:WORK_REMAINING_AMER <= 0
-        RETURN 0
-    SIF QOL_TIMESTOP_IS_ACTIVE() && GROUPMATCH(WORK_KIND, JOB_会話, JOB_遊び)
-        RETURN 0
-    IF TFLAG:KOJO_COM_RESULT_AMER == -2
-        TFLAG:COM_BRANCH_AMER = -1
-        RETURN 0
+    #DIM DYNAMIC WORK_MINUTES
+    #DIM DYNAMIC WORK_WINDOW
+    #DIM DYNAMIC EXP_POINTS
+    #DIM DYNAMIC EXP_POINT
+    IF QOL_TIMESTOP_IS_ACTIVE()
+        PRINTFORMW 时间停止期间无法帮%CALLNAME:TARGET%干活。
+        RETURN -1
     ENDIF
+    IF !CFLAG:TARGET:HAS_MET_AMER || !CFLAG:TARGET:AME36_ACQUAINTANCE || AME36_FALL_STATE() < 1
+        PRINTFORMW 和%CALLNAME:TARGET%相识后才能帮忙干活。
+        RETURN -1
+    ENDIF
+    SIF TFLAG:KOJO_COM_RESULT_AMER == -2 || TCVAR:TARGET:JOB_HELP_MODE_AMER == 1
+        RETURN -1
+    WORK_KIND = CFLAG:TARGET:JOB_TYPE_AMER
+    WORK_MINUTES = 30
+    IF TCVAR:TARGET:AME36_WK_ID && !INRANGE(WORK_KIND, JOB_宴会準備, JOB_お酒)
+        SIF AME36_WORK_BLOCKED(TARGET)
+            RETURN -1
+        CALL AME36_COM304_WINDOW
+        SIF RESULT <= 0
+            RETURN -1
+        WORK_WINDOW = RESULT
+    ENDIF
+    SIF BASE:TARGET:WORK_REMAINING_AMER <= 0
+        RETURN -1
     ;--------------------------------------------------
     ;WORK_EXP按工种选择玩家经验下标。家事沿用本体的清扫判定和调合经验
     ;宴会与其他特殊工种交回本体
@@ -791,24 +774,37 @@
             RETURN 安全失败值
     ENDSELECT
 
+    CALL AME36_COM304_FACTOR(WORK_KIND)
     IF WORK_KIND != JOB_遊び
         CALL CARD_APPLY_WORK_BONUS(WORK_SKILL, WORK_KIND)
         WORK_SKILL = MAX(0, WORK_SKILL)
         CALL AME36_COM304_ROLL(WORK_SKILL)
+        ;--------------------------------------------------
+        ;技能经验暂作占位。沿用完整一次的候选点数，短时逐点按参与比例判定
+        ;--------------------------------------------------
         SIF TFLAG:COM_BRANCH_AMER == 1
-            EXP:MASTER:WORK_EXP ++
+            EXP_POINTS ++
         IF GROUPMATCH(WORK_EXP, CLEANINGXP_AMER, CONVERSATIONXP_AMER, BATTLEXP_AMER, STUDYXP_AMER)
             SIF !RAND:4
-                EXP:MASTER:WORK_EXP ++
+                EXP_POINTS ++
         ELSE
-            EXP:MASTER:WORK_EXP ++
+            EXP_POINTS ++
         ENDIF
 
         HELP_AMOUNT = AME36_COM304_AMOUNT(WORK_SKILL, TFLAG:COM_BRANCH_AMER, 85 + RAND:16 + RAND:16)
-        IF TCVAR:TARGET:JOB_HELP_MODE_AMER == 2
-            SIF QOL_TIMESTOP_IS_ACTIVE()
-                HELP_AMOUNT /= 5
-        ELSE
+        IF WORK_WINDOW
+            CALL AME36_COM304_DURATION(HELP_AMOUNT, WORK_WINDOW)
+            WORK_MINUTES = RESULT
+            HELP_AMOUNT = RESULT:1
+        ENDIF
+        FOR EXP_POINT, 0, EXP_POINTS
+            IF WORK_MINUTES == 30
+                EXP:MASTER:WORK_EXP ++
+            ELSEIF RAND:30 < WORK_MINUTES
+                EXP:MASTER:WORK_EXP ++
+            ENDIF
+        NEXT
+        IF TCVAR:TARGET:JOB_HELP_MODE_AMER != 2
             IF CFLAG:TARGET:BANQUET_PARTICIPATION_AMER && HELP_AMOUNT > BASE:TARGET:WORK_REMAINING_AMER
                 BASE:TARGET:WORK_REMAINING_AMER = 1
             ELSE
@@ -817,23 +813,125 @@
         ENDIF
         TCVAR:MASTER:JOB_HELP_AMER += HELP_AMOUNT * TCVAR:TARGET:JOB_PAY_AMER
         TCVAR:TARGET:JOB_HELP_AMER += HELP_AMOUNT
+        IF WORK_WINDOW
+            TCVAR:TARGET:JOB_GIFT_AMER = 0
+            SIF TCVAR:TARGET:JOB_HELP_MODE_AMER == 2
+                CALL AME36_COM304_SHOP_BONUS(WORK_MINUTES, HELP_AMOUNT)
+        ENDIF
         PRINTFORML 这次帮忙完成的工作量{HELP_AMOUNT}
     ENDIF
 
-    IF QOL_TIMESTOP_IS_ACTIVE()
-        IF BASE:TARGET:WORK_REMAINING_AMER <= 0
-            PRINTFORML 已经完成了%CALLNAME:TARGET%交付的工作
-            BASE:MASTER:TSP_AMER -= 10
-            RETURN 0
-        ENDIF
-        BASE:MASTER:TSP_AMER -= 200
-    ELSE
-        CALL AME36_COM304_COST(WORK_KIND)
-        CALL AME36_COM304_BASE_SOURCE
-    ENDIF
+    CALL AME36_COM304_COST(WORK_KIND, WORK_MINUTES)
+    CALL AME36_COM304_BASE_SOURCE
+    TFLAG:TRUST_CHANGE_AMER = AME36_COM304_SCALE(TFLAG:TRUST_CHANGE_AMER, WORK_MINUTES)
     SIF WORK_KIND == JOB_清掃 && AT_HOME(MASTER)
         CALL AME36_COM304_CLEAN
     RETURN 1
+
+;==================================================
+;只认实际在岗的当前班，已过期先推进并中止，不能把本次点击转给下一班
+;==================================================
+@AME36_COM304_WINDOW
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_ROW
+    #DIM DYNAMIC WORK_LEFT
+    #DIM DYNAMIC WORK_ELAPSED
+    #DIM DYNAMIC WORK_SPAN
+    #DIM DYNAMIC WORK_STOP
+    SIF TCVAR:TARGET:AME36_WK_DAY != DAY:DAYS_AMER || TCVAR:TARGET:AME36_WK_BUSY || TCVAR:TARGET:AME36_WK_ID <= 0
+        RETURN 0
+    SIF CFLAG:TARGET:ACTION_AMER != 5 || CFLAG:TARGET:LOCATION_AMER != CFLAG:TARGET:JOB_PLACE_AMER || CFLAG:TARGET:LOCATION_AMER != CFLAG:MASTER:LOCATION_AMER
+        RETURN 0
+    WORK_LEFT = TCVAR:TARGET:AME36_WK_DUE - TIME:MINUTES_AMER
+    WORK_ELAPSED = TIME:MINUTES_AMER - TCVAR:TARGET:AME36_WK_ANCHOR
+    IF WORK_LEFT <= 0 || BASE:TARGET:WORK_REMAINING_AMER <= 0 || TCVAR:TARGET:AME36_WK_CLOCK != TIME:MINUTES_AMER
+        CALL AME36_WORK_UPDATE(TARGET, 1)
+        RETURN 0
+    ENDIF
+    SIF WORK_ELAPSED < 0
+        RETURN 0
+    IF TIME:TOTAL_MINUTES_AMER != DAY:DAYS_AMER * 1440 + TIME:MINUTES_AMER
+        ;--------------------------------------------------
+        ;仅普通同行刚抵达，且未折算差额恰好是本次路程时允许立即帮工
+        ;--------------------------------------------------
+        SIF WORK_ELAPSED || AME36_TRIP_PENDING <= 0 || M_TFLAG:TIME_LOOP_AMER
+            RETURN 0
+        SIF TIME:TOTAL_MINUTES_AMER + AME36_TRIP_PENDING != DAY:DAYS_AMER * 1440 + TIME:MINUTES_AMER
+            RETURN 0
+    ENDIF
+    CALL AME36_ROSTER(TARGET, "LIVE", DAY:DAYS_AMER)
+    SIF RESULT <= 0 || RESULT:1 != TCVAR:TARGET:AME36_WK_ID || RESULT:4 != AME36_RS_ACTIVE
+        RETURN 0
+    WORK_ROW = RESULT:2
+    IF WORK_ROW == AME36_WORK_SHOP
+        WORK_SPAN = RESULT:3
+        WORK_STOP = AME36_SHOP_INDEX(WORK_ELAPSED, WORK_SPAN)
+        SIF WORK_ELAPSED >= WORK_SPAN || CFLAG:TARGET:JOB_PLACE_AMER != AME36_SHOP_ROOM(RESULT:1, RESULT:7, WORK_STOP)
+            RETURN 0
+    ENDIF
+    CALL AME36_WORK_DEFINITION(WORK_ROW)
+    SIF RESULT <= 0 || RESULT:4 != CFLAG:TARGET:JOB_TYPE_AMER || RESULT:5 != TCVAR:TARGET:JOB_PAY_AMER || RESULT:6 != TCVAR:TARGET:JOB_HELP_MODE_AMER
+        RETURN 0
+    ;--------------------------------------------------
+    ;采购按实际开工时刻和稳定编号核对本站，不能在上一站继续帮工
+    ;--------------------------------------------------
+    SIF WORK_ROW == AME36_WORK_SHOP
+        WORK_LEFT = MIN(WORK_LEFT, AME36_SHOP_BOUNDARY(WORK_STOP, WORK_SPAN) - WORK_ELAPSED)
+    RETURN WORK_LEFT
+
+;==================================================
+;用同一次半小时抽取逐分钟找最早边界。返回投入分钟和实际贡献，采购贡献不抵进度
+;==================================================
+@AME36_COM304_DURATION(FULL_HELP, WORK_LEFT)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC FULL_HELP
+    #DIM DYNAMIC WORK_LEFT
+    #DIM DYNAMIC RAW_MINUTES
+    #DIM DYNAMIC CLOCK_MINUTES
+    #DIM DYNAMIC CREDIT
+    #DIM DYNAMIC REMAINING
+    FOR RAW_MINUTES, 1, 31
+        CLOCK_MINUTES = MAGIC_TimeFactor2(RAW_MINUTES)
+        CREDIT = FULL_HELP * RAW_MINUTES / 30
+        IF TCVAR:TARGET:JOB_HELP_MODE_AMER == 0
+            ;--------------------------------------------------
+            ;自然量只用于估算。循环能维持时实际时钟不走，TSP不足时本体会解除循环
+            ;TALENT索引285为神性，维持费按本体BASE自然変動计算
+            ;--------------------------------------------------
+            REMAINING = BASE:TARGET:WORK_REMAINING_AMER
+            SIF !M_TFLAG:TIME_LOOP_AMER || (MAGIC_DLC && BASE:MASTER:TSP_AMER < (15 - TALENT:MASTER:285) * CLOCK_MINUTES)
+                REMAINING = MAX(0, REMAINING - CLOCK_MINUTES * 10)
+            SIF CREDIT >= REMAINING
+                RETURN RAW_MINUTES, REMAINING
+        ENDIF
+        SIF CLOCK_MINUTES >= WORK_LEFT || RAW_MINUTES == 30
+            RETURN RAW_MINUTES, CREDIT
+    NEXT
+
+;==================================================
+;仅折算本次新增的整数消耗或信赖，按最近整数取值
+;==================================================
+@AME36_COM304_SCALE(FULL_VALUE, WORK_MINUTES)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    #DIM DYNAMIC FULL_VALUE
+    #DIM DYNAMIC WORK_MINUTES
+    RETURNF SIGN(FULL_VALUE) * ((ABS(FULL_VALUE) * WORK_MINUTES + 15) / 30)
+
+;==================================================
+;采购特色奖励预留。实际记账后只登记本次换站资格，不追加奖励
+;==================================================
+@AME36_COM304_SHOP_BONUS(WORK_MINUTES, HELP_AMOUNT)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_MINUTES
+    #DIM DYNAMIC HELP_AMOUNT
+    SIF WORK_MINUTES > 0 && AME36_ROSTER_OWNER(TARGET)
+        AME36_SHOP_HELP = TCVAR:TARGET:AME36_WK_ID * 4 + AME36_SHOP_INDEX(TIME:MINUTES_AMER - TCVAR:TARGET:AME36_WK_ANCHOR, TCVAR:TARGET:AME36_WK_DUE - TCVAR:TARGET:AME36_WK_ANCHOR)
+    RETURN 0
 
 ;==================================================
 ;沿用JOB_EFFICIENCY的普通、强制成功和强制失败判定
@@ -890,52 +988,25 @@
     RETURNF (HOURLY_AMOUNT * OUTCOME_RATE * WORK_PERCENT + 1000) / 2000
 
 ;==================================================
-;普通帮工基础耗时30分钟。清扫原为半小时，其余工种按原消耗折半
+;先选定本次时间因子，试算和本体最终推进共用同一类型
 ;==================================================
-@AME36_COM304_COST(WORK_KIND)
+@AME36_COM304_FACTOR(WORK_KIND)
     #LOCALSIZE 1
     #LOCALSSIZE 1
     #DIM DYNAMIC WORK_KIND
-    TIME:MINUTES_AMER += 30
-    IF WORK_KIND == JOB_清掃
-        DOWNBASE:TARGET:SP_AMER += 10
-    ELSE
-        DOWNBASE:TARGET:SP_AMER += 5
-    ENDIF
     SELECTCASE WORK_KIND
         CASE JOB_清掃
-            DOWNBASE:MASTER:HP_AMER += 150
-            DOWNBASE:MASTER:SP_AMER += 100
-            SIF TALENT:MASTER:CLEANING_ADDI_AMER
-                DOWNBASE:MASTER:SP_AMER -= 50
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_清扫
-        CASE JOB_会話, JOB_お酒
-            DOWNBASE:MASTER:HP_AMER += 25
-            DOWNBASE:MASTER:SP_AMER += 75
+        CASE JOB_会話, JOB_お酒, JOB_商売
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_话术
         CASE JOB_戦闘
-            DOWNBASE:MASTER:HP_AMER += 125
-            DOWNBASE:MASTER:SP_AMER += 25
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_战斗
         CASE JOB_教養
-            DOWNBASE:MASTER:HP_AMER += 25
-            DOWNBASE:MASTER:SP_AMER += 125
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_教养
         CASE JOB_料理, JOB_家事
-            DOWNBASE:MASTER:HP_AMER += 75
-            DOWNBASE:MASTER:SP_AMER += 75
-            SIF WORK_KIND == JOB_家事
-                DOWNBASE:MASTER:SP_AMER -= 25
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_料理
-        CASE JOB_音楽, JOB_遊び
-            DOWNBASE:MASTER:HP_AMER += 100
-            DOWNBASE:MASTER:SP_AMER += 50
-            SIF WORK_KIND == JOB_音楽
-                M_TFLAG:TIME_FACTOR_AMER = TimeFactor_音乐
-        CASE JOB_商売
-            DOWNBASE:MASTER:HP_AMER += 75
-            DOWNBASE:MASTER:SP_AMER += 75
-            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_话术
+        CASE JOB_音楽
+            M_TFLAG:TIME_FACTOR_AMER = TimeFactor_音乐
         CASE JOB_採集
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_采集
         CASE JOB_釣り
@@ -943,6 +1014,42 @@
         CASE JOB_調合
             M_TFLAG:TIME_FACTOR_AMER = TimeFactor_调合
     ENDSELECT
+    RETURN 0
+
+;==================================================
+;向本体提交原始分钟。按原半小时消耗折算，采集、钓鱼和调合沿用玩家零额外消耗
+;==================================================
+@AME36_COM304_COST(WORK_KIND, WORK_MINUTES)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #DIM DYNAMIC WORK_KIND
+    #DIM DYNAMIC WORK_MINUTES
+    #DIM DYNAMIC HP_COST
+    #DIM DYNAMIC SP_COST
+    TIME:MINUTES_AMER += WORK_MINUTES
+    DOWNBASE:TARGET:SP_AMER += AME36_COM304_SCALE((WORK_KIND == JOB_清掃 ? 10 # 5), WORK_MINUTES)
+    SELECTCASE WORK_KIND
+        CASE JOB_清掃
+            HP_COST = 150
+            SP_COST = TALENT:MASTER:CLEANING_ADDI_AMER ? 50 # 100
+        CASE JOB_会話, JOB_お酒
+            HP_COST = 25
+            SP_COST = 75
+        CASE JOB_戦闘
+            HP_COST = 125
+            SP_COST = 25
+        CASE JOB_教養
+            HP_COST = 25
+            SP_COST = 125
+        CASE JOB_料理, JOB_家事, JOB_商売
+            HP_COST = 75
+            SP_COST = WORK_KIND == JOB_家事 ? 50 # 75
+        CASE JOB_音楽, JOB_遊び
+            HP_COST = 100
+            SP_COST = 50
+    ENDSELECT
+    DOWNBASE:MASTER:HP_AMER += AME36_COM304_SCALE(HP_COST, WORK_MINUTES)
+    DOWNBASE:MASTER:SP_AMER += AME36_COM304_SCALE(SP_COST, WORK_MINUTES)
     RETURN 0
 
 ;==================================================
