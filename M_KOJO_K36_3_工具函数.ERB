@@ -45,7 +45,28 @@
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
 	#FUNCTION
+
 	RETURNF 0
+
+;==================================================
+;获取MASTER的称呼（并不是直接用MASTERNAME，意不意外）
+;==================================================
+@AME36_MASTERNAME
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTIONS
+
+	SELECTCASE AME36_FALL_STATE()
+		CASE 0
+			RETURNF TALENT:MASTER:GENDER_AMER == 2 ? "小哥" # "大姐"
+		;--------------------------------------------------
+		;暂且把相识及以上总括处理
+		;--------------------------------------------------
+		CASE IS > 0
+			RETURNF CALLNAME:MASTER
+	ENDSELECT
+
+	RETURN 0
 
 ;==================================================
 ;回忆值的计算
@@ -877,6 +898,56 @@
 	DISH_MAXLIMIT = TDISH_MAXLIMIT
 
 	RETURN RESULT_NO
+
+;==================================================
+;通常对话回复，依次传入一至五句非空台词，不含外层引号
+;第六参数 SHOW_REPLY 默认为 1，设为 0 时不打印选中的回复
+;用 CALL 调用后以 SELECTCASE RESULT 按从零开始的编号分支
+;==================================================
+@AME36_REPLY(ARGS:0, ARGS:1 = "", ARGS:2 = "", ARGS:3 = "", ARGS:4 = "", SHOW_REPLY = 1)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#DIM SHOW_REPLY
+	#DIM OPTION_COUNT
+	#DIM FIRST_LINE
+	#DIMS SAVED_INPUT
+	SAVED_INPUT '= RESULTS
+	OPTION_COUNT = 1
+	WHILE OPTION_COUNT < 5
+		SIF ARGS:OPTION_COUNT == ""
+			BREAK
+		OPTION_COUNT ++
+	WEND
+
+	;--------------------------------------------------
+	;输入后旧按钮失效，重试时在原处重新生成按钮
+	;--------------------------------------------------
+	FIRST_LINE = LINECOUNT
+	WHILE 1
+		FOR LOCAL, 0, OPTION_COUNT
+			PRINTBUTTON @"[{LOCAL}] %ARGS:LOCAL%", TOSTR(LOCAL)
+			PRINTL
+		NEXT
+		INPUTS
+		CLEARLINE LINECOUNT - FIRST_LINE
+		FOR LOCAL, 0, OPTION_COUNT
+			IF RESULTS == TOSTR(LOCAL)
+				RESULTS '= SAVED_INPUT
+				SIF SHOW_REPLY
+					PRINTFORMDL 「%ARGS:LOCAL%」
+				RETURN LOCAL
+			ENDIF
+		NEXT
+	WEND
+
+;==================================================
+;反应选择，仅返回选项编号，不打印玩家回复
+;==================================================
+@AME36_REACT(ARGS:0, ARGS:1 = "", ARGS:2 = "", ARGS:3 = "", ARGS:4 = "")
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	CALL AME36_REPLY(ARGS:0, ARGS:1, ARGS:2, ARGS:3, ARGS:4, 0)
+	RETURN RESULT
 
 ;==================================================
 ;根据条件打印按钮或纯文本的函数

@@ -29,6 +29,26 @@
 	RETURN 1
 
 ;==================================================
+;返回本剧本的标识符，须与 M_KOJO_K36_3 的 RESULTS 一致
+;并入本体时核对 KOJO_SCENARIO_META.ERB，若已生成 KOJO_TOKEN_K36_3，移除口上侧同名函数，避免重复定义
+;==================================================
+@KOJO_TOKEN_K36_3
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTIONS
+	RETURNF "_AME"
+
+;==================================================
+;声明本剧本有效，供本体检查剧本设置入口
+;并入本体时核对 KOJO_SCENARIO_META.ERB，若已生成 KOJO_VALID_K36_3，移除口上侧同名函数，避免重复定义
+;==================================================
+@KOJO_VALID_K36_3
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	RETURNF 1
+
+;==================================================
 ;获取口上版本
 ;==================================================
 @KOJO_AME_VERSION_K36
@@ -327,6 +347,8 @@
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
 
+	RETURN 1
+
 ;==================================================
 ;选项主接口
 ;==================================================
@@ -354,6 +376,17 @@
 	TARGET = 36
 
 	PRINTFORMW this is option 1
+	CALL AME36_REPLY("000", "111", "222", "333")
+	SELECTCASE RESULT
+		CASE 0
+			PRINTFORMW 喵喵0
+		CASE 1
+			PRINTFORMW 喵喵喵
+		CASE 2
+			PRINTFORMW 喵喵咪
+		CASE 3
+			PRINTFORMW 喵咪咪
+	ENDSELECT
 
 	TARGET = LOCAL
 
@@ -367,6 +400,7 @@
 	PRINTFORMW this is option 2
 
 	TARGET = LOCAL
+
 @KOJO_AME_OPTION_K36_RESULT_3
 	#LOCALSIZE 1
 	#LOCALSSIZE 1
@@ -377,6 +411,7 @@
 	PRINTFORMW this is option 3
 
 	TARGET = LOCAL
+	
 ;==================================================
 ;初次见面
 ;==================================================
