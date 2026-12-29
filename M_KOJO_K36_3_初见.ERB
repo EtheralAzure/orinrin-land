@@ -332,35 +332,6 @@
 	ENDIF
 
 ;==================================================
-;仅在解停补初见的同步调用内选择专属开场
-;==================================================
-@AME36_ENCOUNTER_FROM_STOP()
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	RETURNF AME36_ENCOUNTER_SOURCE == 2
-
-;==================================================
-;过路节点按赶路收尾。停留点还要区分留在当地和已经出发去别处
-;==================================================
-@AME36_ENCOUNTER_ON_WAY(PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC PLACE
-	#DIM DYNAMIC ROOM_KIND
-	ROOM_KIND = AME36_PREMEET_ROOM(PLACE)
-	SIF !ROOM_KIND
-		RETURNF 0
-	SIF ROOM_KIND > 1 || AME36_ENCOUNTER_SOURCE == 1
-		RETURNF 1
-	SIF !AME36_SCHEDULE_ACTIVE()
-		RETURNF 0
-	SIF AME36_TRIP_ID
-		RETURNF AME36_TRIP_TO && AME36_TRIP_TO != PLACE
-	RETURNF AME36_ROUTE_PLACE && AME36_ROUTE_PLACE != PLACE
-
-;==================================================
 ;口上主动补初见。来源只覆盖本次调用，面识交给本体，仍同室才补当日招呼
 ;==================================================
 @AME36_ENCOUNTER_TRIGGER(CHARA, FROM_STOP)

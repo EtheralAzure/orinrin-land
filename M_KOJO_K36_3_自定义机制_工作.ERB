@@ -4,22 +4,6 @@
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
 ;==================================================
-;宴会、产假及本体指定休假优先
-;==================================================
-@AME36_WORK_BLOCKED(CHARA)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	SIF CFLAG:CHARA:BANNED_AMER || CFLAG:CHARA:MATERNITY_AMER || CFLAG:CHARA:WEDDING_DAY_AMER == DAY:DAYS_AMER
-		RETURNF 1
-	SIF CFLAG:CHARA:DOWN_AMER || TCVAR:CHARA:DRUNK_AMER || ADD_BANQUET_PREVENT_MOVEMENT(CHARA)
-		RETURNF 1
-	SIF CFLAG:CHARA:BANQUET_PARTICIPATION_AMER || (CFLAG:CHARA:ACTION_AMER == 5 && INRANGE(CFLAG:CHARA:JOB_TYPE_AMER, JOB_宴会準備, JOB_お酒))
-		RETURNF 1
-	RETURNF 0
-
-;==================================================
 ;清除本口上拥有的工作字段。玩家的工资累积不在清除范围内
 ;请假和休息均用本体认可的负一。请假原因只读当天排班标志
 ;==================================================
@@ -628,26 +612,6 @@
 	RETURN RESULT
 
 ;==================================================
-;月额度按最后一次请假的绝对日识别。日历月首日重复进日初也不重复清零，非法记录拒绝使用
-;==================================================
-@AME36_LEAVE_USED(CHARA)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC WK_LAST
-	#DIM DYNAMIC WK_USED
-	SIF !INRANGE(DAY:DAYS_AMER, 1, AME36_RS_DAY_MAX) || !INRANGE(DAY:DATE_AMER, 1, 31)
-		RETURNF -1
-	WK_LAST = CFLAG:CHARA:AME36_LEAVE_DAYS >> 2
-	WK_USED = CFLAG:CHARA:AME36_LEAVE_DAYS & 3
-	SIF !INRANGE(WK_LAST, 0, DAY:DAYS_AMER) || (WK_LAST && !WK_USED)
-		RETURNF -1
-	SIF !WK_LAST || DAY:DAYS_AMER - WK_LAST >= DAY:DATE_AMER
-		RETURNF 0
-	RETURNF WK_USED
-
-;==================================================
 ;菜单与提交共用。成功返回可用标记、本月剩余额度、已用天数、耗时和既有COM271分支号
 ;==================================================
 @AME36_WORK_CAN_LEAVE(CHARA)
@@ -837,16 +801,6 @@
 	CSTR:CHARA:JOB_INFO_AMER '= WK_INFO
 	CSTR:CHARA:JOB_SITE_AMER '= WK_SITE
 	RETURN 1
-
-;==================================================
-;只有本体仍持有正编号、已退出工作且已清零余额时，才将收工视为已结算
-;==================================================
-@AME36_WORK_NATIVE_END(CHARA)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	RETURNF TCVAR:CHARA:AME36_WK_ID > 0 && CFLAG:CHARA:ACTION_AMER != 5 && BASE:CHARA:WORK_REMAINING_AMER <= 0
 
 ;==================================================
 ;整日跳时仍未面识且未发生已知停工时，队首的待执行采购已过出发节点。其余遗留工作按未完成取消

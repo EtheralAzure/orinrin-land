@@ -1,0 +1,883 @@
+﻿;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;火焰猫燐口上　方法函数（V21 提前加载）
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;调试界面
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;阶段覆盖循环：关闭、无陷落、相识、思慕、恋慕、恋人、爱恋
+;1991保存0为关闭、1～6为阶段0～5，同步写入真实相识和陷落素质
+;思慕与恋慕互斥，恋人保留恋慕，爱恋为恋慕值2加恋人
+;==================================================
+@AME36_DEBUG_CYCLE_FALL_STATE
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    SIF TARGET < 0 || TARGET >= CHARANUM
+        RETURNF -1
+    SIF NO:TARGET != 36
+        RETURNF -1
+    IF !INRANGE(CFLAG:AME36_DEBUG_FALL_OVERRIDE, 0, 6)
+        CFLAG:AME36_DEBUG_FALL_OVERRIDE = 0
+    ELSE
+        CFLAG:AME36_DEBUG_FALL_OVERRIDE = (CFLAG:AME36_DEBUG_FALL_OVERRIDE + 1) % 7
+    ENDIF
+    LOCAL = AME36_DEBUG_FALL_STATE()
+    IF LOCAL >= 0
+        CFLAG:AME36_ACQUAINTANCE = LOCAL >= 1
+        TALENT:YEARNING_AMER = LOCAL == 2
+        TALENT:AFFECTION_AMER = LOCAL >= 3
+        TALENT:LOVER_AMER = LOCAL >= 4
+        SIF LOCAL == 5
+            TALENT:AFFECTION_AMER = 2
+    ENDIF
+    RETURNF LOCAL
+
+;==================================================
+;供正式阶段计算通过GETMETH可选调用，关闭或数据无效时返回-1
+;移除本文件后正式函数同样取得-1并继续原计算
+;==================================================
+@AME36_DEBUG_FALL_STATE
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    SIF TARGET < 0 || TARGET >= CHARANUM
+        RETURNF -1
+    SIF NO:TARGET != 36
+        RETURNF -1
+    SIF !INRANGE(CFLAG:AME36_DEBUG_FALL_OVERRIDE, 1, 6)
+        RETURNF -1
+    RETURNF CFLAG:AME36_DEBUG_FALL_OVERRIDE - 1
+
+;==================================================
+;返回覆盖阶段的最低回忆值，不改真实经历和正常阈值缓存
+;无陷落为0，其余复用现有阶段1～5的回忆要求
+;==================================================
+@AME36_DEBUG_RECOLLECTION
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    SELECTCASE AME36_DEBUG_FALL_STATE()
+        CASE 0
+            RETURNF 0
+        CASE 1
+            RETURNF AME36_RECOLLECTION1
+        CASE 2
+            RETURNF AME36_RECOLLECTION2
+        CASE 3
+            RETURNF AME36_RECOLLECTION3
+        CASE 4
+            RETURNF AME36_RECOLLECTION4
+        CASE 5
+            RETURNF AME36_RECOLLECTION5
+    ENDSELECT
+    RETURNF -1
+
+;==================================================
+;调试选项内显示当前档位，只列出实际存在的素质组合
+;==================================================
+@AME36_DEBUG_FALL_STATE_NAME
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTIONS
+    SELECTCASE AME36_DEBUG_FALL_STATE()
+        CASE 0
+            RETURNF "无"
+        CASE 1
+            RETURNF "相识"
+        CASE 2
+            RETURNF "[思慕]"
+        CASE 3
+            RETURNF "[恋慕]"
+        CASE 4
+            RETURNF "[恋人]+[恋慕]"
+        CASE 5
+            RETURNF "[爱恋]+[恋人]"
+    ENDSELECT
+    RETURNF "关闭"
+
+;==================================================
+;阶段按钮的彩色文字，沿用PRINT_STATE的素质显示颜色
+;思慕使用C_PINK，恋人、恋慕与爱恋使用RGB(255,120,200)
+;==================================================
+@AME36_DEBUG_FALL_STATE_HTML
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTIONS
+    SELECTCASE AME36_DEBUG_FALL_STATE()
+        CASE 2
+            RETURNF @"<font color='%HEX_TO_HTML_COLOR(C_PINK)%'>[思慕]</font>"
+        CASE 3
+            RETURNF "<font color='#FF78C8'>[恋慕]</font>"
+        CASE 4
+            RETURNF "<font color='#FF78C8'>[恋人]</font>+<font color='#FF78C8'>[恋慕]</font>"
+        CASE 5
+            RETURNF "<font color='#FF78C8'>[爱恋]</font>+<font color='#FF78C8'>[恋人]</font>"
+    ENDSELECT
+    RETURNF AME36_DEBUG_FALL_STATE_NAME()
+
+;==================================================
+;按当日分钟显示，可保留超过午夜的小时。负数为无有效时刻
+;==================================================
+@AME36_DEBUG_HM(DBG_MIN)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTIONS
+    #DIM DYNAMIC DBG_MIN
+    SIF DBG_MIN < 0
+        RETURNF "—"
+    RETURNF TOSTR(DBG_MIN / 60, "00") + ":" + TOSTR(DBG_MIN % 60, "00")
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;剧本注册元数据
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;返回本剧本的标识符，须与 M_KOJO_K36_3 的 RESULTS 一致
+;并入本体时核对 KOJO_SCENARIO_META.ERB，若已生成 KOJO_TOKEN_K36_3，移除口上侧同名函数，避免重复定义
+;==================================================
+@KOJO_TOKEN_K36_3
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTIONS
+	RETURNF "_AME"
+
+;==================================================
+;声明本剧本有效，供本体检查剧本设置入口
+;并入本体时核对 KOJO_SCENARIO_META.ERB，若已生成 KOJO_VALID_K36_3，移除口上侧同名函数，避免重复定义
+;==================================================
+@KOJO_VALID_K36_3
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	RETURNF 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;初见
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;仅在解停补初见的同步调用内选择专属开场
+;==================================================
+@AME36_ENCOUNTER_FROM_STOP()
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	RETURNF AME36_ENCOUNTER_SOURCE == 2
+
+;==================================================
+;过路节点按赶路收尾。停留点还要区分留在当地和已经出发去别处
+;==================================================
+@AME36_ENCOUNTER_ON_WAY(PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC PLACE
+	#DIM DYNAMIC ROOM_KIND
+	ROOM_KIND = AME36_PREMEET_ROOM(PLACE)
+	SIF !ROOM_KIND
+		RETURNF 0
+	SIF ROOM_KIND > 1 || AME36_ENCOUNTER_SOURCE == 1
+		RETURNF 1
+	SIF !AME36_SCHEDULE_ACTIVE()
+		RETURNF 0
+	SIF AME36_TRIP_ID
+		RETURNF AME36_TRIP_TO && AME36_TRIP_TO != PLACE
+	RETURNF AME36_ROUTE_PLACE && AME36_ROUTE_PLACE != PLACE
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;通用工具
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;主要的陷落状态指示
+;RETURN 0：不熟
+;RETURN 1：相识
+;RETURN 2：思慕
+;RETURN 3：恋慕
+;RETURN 4：恋人
+;RETURN 5：恋人加爱恋
+;==================================================
+@AME36_FALL_STATE
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	;--------------------------------------------------
+	;可移除的调试覆盖，缺失或关闭时返回-1并继续正常计算
+	;--------------------------------------------------
+	LOCAL = GETMETH("AME36_DEBUG_FALL_STATE", -1)
+	SIF LOCAL >= 0
+		RETURNF LOCAL
+	IF TALENT:LOVER_AMER
+		SIF TALENT:AFFECTION_AMER == 2
+			RETURNF 5
+		RETURNF 4
+	ELSEIF TALENT:AFFECTION_AMER
+		RETURNF 3
+	ELSEIF TALENT:YEARNING_AMER
+		RETURNF 2
+	ELSEIF CFLAG:AME36_ACQUAINTANCE
+		RETURNF 1
+	ENDIF
+	RETURNF 0
+
+;==================================================
+;额外的一些小东西
+;==================================================
+@AME36_FALL_EX
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+
+	RETURNF 0
+
+;==================================================
+;获取MASTER的称呼（并不是直接用MASTERNAME，意不意外）
+;==================================================
+@AME36_MASTERNAME
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTIONS
+
+	SELECTCASE AME36_FALL_STATE()
+		CASE 0
+			RETURNF TALENT:MASTER:GENDER_AMER == 2 ? "小哥" # "大姐"
+		;--------------------------------------------------
+		;暂且把相识及以上总括处理
+		;--------------------------------------------------
+		CASE IS > 0
+			RETURNF CALLNAME:MASTER
+	ENDSELECT
+
+	RETURNF ""
+
+;==================================================
+;回忆值的计算
+;获得思慕、恋慕与恋人的必需条件之一
+;==================================================
+@AME36_RECOLLECTION
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC RECOLLECTION
+	;--------------------------------------------------
+	;可移除的调试覆盖，缺失或关闭时返回-1并继续正常计算
+	;--------------------------------------------------
+	LOCAL = GETMETH("AME36_DEBUG_RECOLLECTION", -1)
+	SIF LOCAL >= 0
+		RETURNF LOCAL
+	;--------------------------------------------------
+	;相守值的贡献
+	;--------------------------------------------------
+	RECOLLECTION += AME36_PERSISTENCE_RECOLLECTION()
+	;--------------------------------------------------
+	;COM经验的贡献
+	;刚认识就可以做的：300会话、301泡茶、410扫除、414吃饭/招待吃饭、416演奏、483斗虫、484打西瓜
+	;最大回忆值：会话4000点、泡茶2000点、扫除1000点、吃饭/招待吃饭1200点、演奏800点、斗虫200点、打西瓜200点
+	;期望频率：会话1天3次、泡茶1天2次、扫除1天1次、吃饭/招待吃饭1天1次、演奏3天1次、斗虫共5次、打西瓜共5次
+	;--------------------------------------------------
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_300, 35, 100, 340, 890, 2000, 1000)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_301, 21, 60, 210, 560, 1200, 720)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_410, 14, 40, 130, 330, 700, 490)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_414, 14, 40, 130, 330, 720, 432)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_416, 4, 13, 43, 109, 240, 72)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_483, 1, 1, 2, 3, 5, -8)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_484, 1, 1, 2, 3, 5, -8)
+	;--------------------------------------------------
+	;相识后可以做的：304帮忙干活、332劝酒、333听牢骚、334碰杯/照料、411战斗训练、412学习、413制作料理、
+	;445采集、446进行调合、448设下陷阱、449捕虫、480弹幕胜负、626土产屋
+	;最大回忆值：帮忙干活2000点、劝酒600点（因为尝过酒的总种数也有贡献）、听牢骚200点、碰杯/照料800点、休憩500点、战斗训练3000点、学习3000点、制作料理2000点
+	;采集2000点、进行调合2000点、设下陷阱400点、捕虫400点、弹幕胜负600点、土产屋2500点
+	;期望频率：帮忙干活1天1次、劝酒2天1次、听牢骚共5次、碰杯/照料3天1次、战斗训练1天2次、学习1天2次、制作料理1天2次
+	;采集1天1次、进行调合2天1次、设下陷阱共10次、捕虫共20次、弹幕胜负共10次、土产屋共50次
+	;--------------------------------------------------
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_304, 0, 26, 116, 316, 700, 245)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_332, 0, 13, 58, 158, 360, 216)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_333, 0, 1, 2, 3, 5, -8)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_334, 0, 8, 38, 104, 240, 72)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_411, 0, 52, 232, 632, 1500, 750)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_412, 0, 52, 232, 632, 1500, 750)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_413, 0, 52, 232, 632, 1500, 1125)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_445, 0, 26, 216, 316, 700, 245)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_446, 0, 13, 58, 158, 400, 80)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_448, 0, 1, 2, 5, 10, -4)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_449, 0, 2, 5, 10, 20, 1)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_480, 0, 1, 2, 5, 10, -6)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_626, 0, 5, 10, 20, 50, 1)
+	;--------------------------------------------------
+	;思慕后可以做的：302身体接触、305膝枕/索求膝枕、307捏脸蛋、309摸头、311拥抱、403休憩、431在浴室里放松、432钱汤、436读书、
+	;440等待、442伐采、447路边摆摊、603牵手/拉手、605绕道、610请吃饭、614采购食材、617邀请去甜品店、621钓鱼
+	;最大回忆值：身体接触3000点、膝枕/索求膝枕1200点、捏脸蛋800点、摸头1200点、拥抱1200点、在浴室里放松1000点、钱汤400点、读书1500点
+	;等待200点、伐采500点、路边摆摊800点、牵手/拉手800点、绕道400点、请吃饭400点、采购食材200点、邀请去甜品店400点、钓鱼2000点
+	;期望频率：身体接触1天2次、膝枕/索求膝枕1天1次、捏脸蛋1天1次、摸头1天1次、拥抱1天1次、休憩共50次、在浴室里放松1天1次、钱汤1周1次、读书1天1次
+	;等待共10次、伐采1周1次、路边摆摊共10次、牵手/拉手1天1次、绕道共10次、请吃饭共10次、采购食材共5次、邀请去甜品店共5次、钓鱼1天2次
+	;--------------------------------------------------
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_302, 0, 0, 180, 580, 1200, 480)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_305, 0, 0, 90, 290, 600, 300)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_307, 0, 0, 90, 290, 600, 450)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_309, 0, 0, 90, 290, 600, 300)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_311, 0, 0, 90, 290, 600, 300)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_403, 0, 0, 10, 20, 50, 5)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_431, 0, 0, 90, 290, 600, 360)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_432, 0, 0, 12, 40, 100, 25)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_436, 0, 0, 90, 290, 600, 240)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_440, 0, 0, 2, 5, 10, -2)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_442, 0, 0, 12, 40, 100, 20)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_447, 0, 0, 2, 5, 10, -8)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_603, 0, 0, 90, 290, 600, 450)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_605, 0, 0, 2, 5, 10, -4)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_610, 0, 0, 2, 5, 10, -4)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_614, 0, 0, 1, 2, 5, -8)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_617, 0, 0, 1, 2, 5, -16)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_621, 0, 0, 180, 580, 1300, 845)
+	;--------------------------------------------------
+	;恋慕后可以做的：306抚摸小腹、308戳脸颊、310摸屁股、330掀起裙子、354陪睡、417午睡、615吃便当
+	;最大回忆值：抚摸小腹600点、戳脸颊600点、摸屁股600点、掀起裙子400点、陪睡600点、午睡400点、吃便当500点
+	;期望频率：抚摸小腹2天1次、戳脸颊2天1次、摸屁股1天1次、掀起裙子2天1次、陪睡2天1次、午睡共10次、吃便当3天1次
+	;--------------------------------------------------
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_306, 0, 0, 0, 100, 300, 150)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_308, 0, 0, 0, 100, 300, 150)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_310, 0, 0, 0, 200, 600, 600)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_330, 0, 0, 0, 100, 300, 225)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_354, 0, 0, 0, 100, 300, 150)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_417, 0, 0, 0, 4, 10, -4)
+	RECOLLECTION += AME36_COM_RECOLLECTION(CFLAG:AME36_RECOLLECTION_615, 0, 0, 0, 66, 200, 80)
+	;--------------------------------------------------
+	;如果惹生气却不道歉，给200点惩罚
+	;--------------------------------------------------
+	SIF CFLAG:AME36_RECOLLECTION_303 == -1
+		RECOLLECTION -= 200
+	;--------------------------------------------------
+	;酒和料理的贡献
+	;--------------------------------------------------
+	RECOLLECTION += AME36_ALCOHOL_RECOLLECTION()
+	RECOLLECTION += AME36_DISH_RECOLLECTION()
+	;--------------------------------------------------
+	;更新阈值指示
+	;--------------------------------------------------
+	IF RECOLLECTION >= AME36_RECOLLECTION4
+		CFLAG:AME36_BREAKTHROUGH = 4
+	ELSEIF RECOLLECTION >= AME36_RECOLLECTION3
+		CFLAG:AME36_BREAKTHROUGH = 3
+	ELSEIF RECOLLECTION >= AME36_RECOLLECTION2
+		CFLAG:AME36_BREAKTHROUGH = 2
+	ELSEIF RECOLLECTION >= AME36_RECOLLECTION1
+		CFLAG:AME36_BREAKTHROUGH = 1
+	ELSE
+		CFLAG:AME36_BREAKTHROUGH = 0
+	ENDIF
+	RETURNF RECOLLECTION
+
+;==================================================
+;以陷落状态需要为上限的回忆值
+;==================================================
+@AME36_EFFECTIVE_RECOLLECTION
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	LOCAL = AME36_RECOLLECTION()
+	SELECTCASE AME36_FALL_STATE()
+		CASE 4, 5
+			RETURNF LOCAL
+		CASE 3
+			RETURNF MIN(LOCAL, AME36_RECOLLECTION4)
+		CASE 2
+			RETURNF MIN(LOCAL, AME36_RECOLLECTION3)
+		CASE 1
+			RETURNF MIN(LOCAL, AME36_RECOLLECTION2)
+		CASEELSE
+			RETURNF MIN(LOCAL, AME36_RECOLLECTION1)
+	ENDSELECT
+
+;==================================================
+;对回忆值的相守值部分计算的包装
+;==================================================
+@AME36_PERSISTENCE_RECOLLECTION
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	LOCAL = CFLAG:AME36_PERSISTENCE
+	SELECTCASE LOCAL
+		CASE IS <= 40
+			LOCAL = 10 * LOCAL
+		CASE 41 TO 100
+			LOCAL = (80 * LOCAL - 2000) / 3
+		CASE 100 TO 200
+			LOCAL = 30 * LOCAL - 1000
+		CASEELSE
+			LOCAL = (125 * LOCAL - 5000) / 4
+	ENDSELECT
+	SELECTCASE AME36_FALL_STATE()
+		CASE 4, 5
+			LOCAL = MIN(LOCAL, 10000)
+		CASE 3
+			LOCAL = MIN(LOCAL, 5000)
+		CASE 2
+			LOCAL = MIN(LOCAL, 2000)
+		CASE 1
+			LOCAL = MIN(LOCAL, 400)
+		CASE 0
+			LOCAL = MIN(LOCAL, 100)
+	ENDSELECT
+	RETURNF LOCAL
+
+;==================================================
+;对回忆值的酒经历部分计算的包装
+;按饮酒历史计数，原贡献公式及阶段封顶保持
+;==================================================
+@AME36_ALCOHOL_RECOLLECTION
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	LOCAL = AME36_ALCOHOL_HISTORY_COUNT(TARGET)
+	IF LOCAL <= 4
+		LOCAL *= 20
+	ELSE
+		LOCAL = 80 + 920 * (LOCAL - 4) / 31
+	ENDIF
+	SELECTCASE AME36_FALL_STATE()
+		CASE 0
+			RETURNF 0
+		CASE 1
+			RETURNF MIN(LOCAL, 200)
+		CASE 2
+			RETURNF MIN(LOCAL, 500)
+		CASE 3, 4, 5
+			RETURNF MIN(LOCAL, 1000)
+	ENDSELECT
+
+;==================================================
+;将本体酒数据ID对应到可饮用物品，非法或非酒返回-1
+;目录与可饮用判定沿用本体接口，不使用物品持有数作为收集条件
+;==================================================
+@AME36_ALCOHOL_ITEM_INDEX(ALCOHOL_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM ALCOHOL_ID
+	SIF !INRANGE(ALCOHOL_ID, AME36_ALCOHOL_HISTORY_FIRST_ID, AME36_ALCOHOL_HISTORY_LAST_ID)
+		RETURNF -1
+	LOCALS '= ALC_NAME(ALCOHOL_ID)
+	SIF LOCALS == ""
+		RETURNF -1
+	LOCAL = GETNUM(ITEM, LOCALS)
+	SIF LOCAL < 0
+		RETURNF -1
+	SIF ALC_ID(ITEMNAME:LOCAL) != ALCOHOL_ID
+		RETURNF -1
+	SIF !IS_ALC(LOCAL)
+		RETURNF -1
+	RETURNF LOCAL
+
+;==================================================
+;记录已确认实际喝过的酒数据ID，1为新增、0为重复、-1为输入无效
+;可饮用目录与成功饮用前提由入口保证，不把物品编号直接写入
+;==================================================
+@AME36_ALCOHOL_HISTORY_RECORD(CHARA, ALCOHOL_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM ALCOHOL_ID
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF -1
+	SIF NO:CHARA != 36
+		RETURNF -1
+	SIF !INRANGE(ALCOHOL_ID, AME36_ALCOHOL_HISTORY_FIRST_ID, AME36_ALCOHOL_HISTORY_LAST_ID)
+		RETURNF -1
+	LOCAL = ALCOHOL_ID - AME36_ALCOHOL_HISTORY_FIRST_ID
+	;--------------------------------------------------
+	;动态属性索引：饮酒历史1250～1251，位号始终为0～62
+	;--------------------------------------------------
+	SIF GETBIT(CFLAG:CHARA:(AME36_ALCOHOL_HISTORY_BEGIN + LOCAL / AME36_ALCOHOL_HISTORY_BITS), LOCAL % AME36_ALCOHOL_HISTORY_BITS)
+		RETURNF 0
+	;--------------------------------------------------
+	;动态属性索引：饮酒历史1250～1251，不使用符号位
+	;--------------------------------------------------
+	SETBIT CFLAG:CHARA:(AME36_ALCOHOL_HISTORY_BEGIN + LOCAL / AME36_ALCOHOL_HISTORY_BITS), LOCAL % AME36_ALCOHOL_HISTORY_BITS
+	RETURNF 1
+
+;==================================================
+;按本体酒数据ID读取饮酒历史，不查询目录或改变TARGET
+;==================================================
+@AME36_ALCOHOL_HISTORY_HAS(CHARA, ALCOHOL_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM ALCOHOL_ID
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF 0
+	SIF NO:CHARA != 36
+		RETURNF 0
+	SIF !INRANGE(ALCOHOL_ID, AME36_ALCOHOL_HISTORY_FIRST_ID, AME36_ALCOHOL_HISTORY_LAST_ID)
+		RETURNF 0
+	LOCAL = ALCOHOL_ID - AME36_ALCOHOL_HISTORY_FIRST_ID
+	;--------------------------------------------------
+	;动态属性索引：饮酒历史1250～1251，位号始终为0～62
+	;--------------------------------------------------
+	RETURNF GETBIT(CFLAG:CHARA:(AME36_ALCOHOL_HISTORY_BEGIN + LOCAL / AME36_ALCOHOL_HISTORY_BITS), LOCAL % AME36_ALCOHOL_HISTORY_BITS)
+
+;==================================================
+;统计指定酒数据ID区间的饮酒历史，不查询数据库或重新判定饮用资格
+;==================================================
+@AME36_ALCOHOL_HISTORY_COUNT(CHARA, FIRST_ID = AME36_ALCOHOL_HISTORY_FIRST_ID, LAST_ID = AME36_ALCOHOL_HISTORY_LAST_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM FIRST_ID
+	#DIM LAST_ID
+	#DIM DYNAMIC ALCOHOL_ID
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF 0
+	SIF NO:CHARA != 36
+		RETURNF 0
+	FIRST_ID = MAX(FIRST_ID, AME36_ALCOHOL_HISTORY_FIRST_ID)
+	LAST_ID = MIN(LAST_ID, AME36_ALCOHOL_HISTORY_LAST_ID)
+	SIF FIRST_ID > LAST_ID
+		RETURNF 0
+	LOCAL = 0
+	FOR ALCOHOL_ID, FIRST_ID, LAST_ID + 1
+		LOCAL += AME36_ALCOHOL_HISTORY_HAS(CHARA, ALCOHOL_ID)
+	NEXT
+	RETURNF LOCAL
+
+;==================================================
+;在COM332饮用分支登记历史，负分支表示拒绝或中止，不记录
+;ITEM_ID为本体物品编号，转换后才按酒数据ID写入
+;==================================================
+@AME36_ALCOHOL_RECORD_COM332(CHARA, ITEM_ID, BRANCH)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM ITEM_ID
+	#DIM BRANCH
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF -1
+	SIF NO:CHARA != 36
+		RETURNF -1
+	SIF !GROUPMATCH(BRANCH, 0, 1)
+		RETURNF -1
+	SIF ITEM_ID < 0 || ITEM_ID >= VARSIZE("ITEM")
+		RETURNF -1
+	SIF !IS_ALC(ITEM_ID)
+		RETURNF -1
+	LOCAL = ALC_ID(ITEMNAME:ITEM_ID)
+	RETURNF AME36_ALCOHOL_HISTORY_RECORD(CHARA, LOCAL)
+
+;==================================================
+;对回忆值的料理经历部分计算的包装
+;普通料理按历史计数，计算分母174暂保留，数值重做另行安排
+;==================================================
+@AME36_DISH_RECOLLECTION
+	#LOCALSIZE 2
+	#LOCALSSIZE 1
+	#FUNCTION
+	LOCAL = AME36_DISH_HISTORY_COUNT(TARGET, AME36_DISH_HISTORY_FIRST_ID, AME36_DISH_SPECIAL_OFFSET - 1)
+	LOCAL = 1700 * LOCAL / 174
+	LOCAL:1 = AME36_DISH_HISTORY_COUNT(TARGET, AME36_DISH_SPECIAL_OFFSET + 1, AME36_DISH_HISTORY_LAST_ID)
+	IF AME36_DISH_HISTORY_HAS(TARGET, AME36_DISH_SELF_ID)
+		LOCAL += 100
+		LOCAL:1 -= 1
+	ENDIF
+	LOCAL += 50 * MIN(LOCAL:1, 4)
+	SELECTCASE AME36_FALL_STATE()
+		CASE 0
+			RETURNF 0
+		CASE 1
+			RETURNF MIN(LOCAL, 400)
+		CASE 2
+			RETURNF MIN(LOCAL, 1000)
+		CASE 3, 4, 5
+			RETURNF MIN(LOCAL, 2000)
+	ENDSELECT
+
+;==================================================
+;记录已确认成功制作的料理，1为新增、0为重复、-1为输入无效
+;普通空号的有效性由成功制作入口保证，允许固有料理的剧本覆写
+;==================================================
+@AME36_DISH_HISTORY_RECORD(CHARA, DISH_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM DISH_ID
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF -1
+	SIF NO:CHARA != 36
+		RETURNF -1
+	SIF !INRANGE(DISH_ID, AME36_DISH_HISTORY_FIRST_ID, AME36_DISH_HISTORY_LAST_ID)
+		RETURNF -1
+	SIF GROUPMATCH(DISH_ID, AME36_DISH_DEBUG_ID, AME36_DISH_SPECIAL_OFFSET)
+		RETURNF -1
+	LOCAL = DISH_ID - AME36_DISH_HISTORY_FIRST_ID
+	;--------------------------------------------------
+	;动态属性索引：料理历史1252～1259，位号始终为0～62
+	;--------------------------------------------------
+	SIF GETBIT(CFLAG:CHARA:(AME36_DISH_HISTORY_BEGIN + LOCAL / AME36_DISH_HISTORY_BITS), LOCAL % AME36_DISH_HISTORY_BITS)
+		RETURNF 0
+	;--------------------------------------------------
+	;动态属性索引：料理历史1252～1259，不使用符号位
+	;--------------------------------------------------
+	SETBIT CFLAG:CHARA:(AME36_DISH_HISTORY_BEGIN + LOCAL / AME36_DISH_HISTORY_BITS), LOCAL % AME36_DISH_HISTORY_BITS
+	RETURNF 1
+
+;==================================================
+;按料理编号读取历史标记，不改变TARGET或料理实例
+;==================================================
+@AME36_DISH_HISTORY_HAS(CHARA, DISH_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM DISH_ID
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF 0
+	SIF NO:CHARA != 36
+		RETURNF 0
+	SIF !INRANGE(DISH_ID, AME36_DISH_HISTORY_FIRST_ID, AME36_DISH_HISTORY_LAST_ID)
+		RETURNF 0
+	SIF GROUPMATCH(DISH_ID, AME36_DISH_DEBUG_ID, AME36_DISH_SPECIAL_OFFSET)
+		RETURNF 0
+	LOCAL = DISH_ID - AME36_DISH_HISTORY_FIRST_ID
+	;--------------------------------------------------
+	;动态属性索引：料理历史1252～1259，位号始终为0～62
+	;--------------------------------------------------
+	RETURNF GETBIT(CFLAG:CHARA:(AME36_DISH_HISTORY_BEGIN + LOCAL / AME36_DISH_HISTORY_BITS), LOCAL % AME36_DISH_HISTORY_BITS)
+
+;==================================================
+;统计指定编号区间的料理记录，排除DEBUG料理和保留编号
+;只读取历史，不查询制作条件、材料或数据库
+;==================================================
+@AME36_DISH_HISTORY_COUNT(CHARA, FIRST_ID, LAST_ID)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM CHARA
+	#DIM FIRST_ID
+	#DIM LAST_ID
+	#DIM DYNAMIC DISH_ID
+	#DIM DYNAMIC OFFSET
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF 0
+	SIF NO:CHARA != 36
+		RETURNF 0
+	FIRST_ID = MAX(FIRST_ID, AME36_DISH_HISTORY_FIRST_ID)
+	LAST_ID = MIN(LAST_ID, AME36_DISH_HISTORY_LAST_ID)
+	SIF FIRST_ID > LAST_ID
+		RETURNF 0
+	LOCAL = 0
+	FOR DISH_ID, FIRST_ID, LAST_ID + 1
+		SIF GROUPMATCH(DISH_ID, AME36_DISH_DEBUG_ID, AME36_DISH_SPECIAL_OFFSET)
+			CONTINUE
+		OFFSET = DISH_ID - AME36_DISH_HISTORY_FIRST_ID
+		;--------------------------------------------------
+		;动态属性索引：料理历史1252～1259，逐位计数避免跨类别混算
+		;--------------------------------------------------
+		LOCAL += GETBIT(CFLAG:CHARA:(AME36_DISH_HISTORY_BEGIN + OFFSET / AME36_DISH_HISTORY_BITS), OFFSET % AME36_DISH_HISTORY_BITS)
+	NEXT
+	RETURNF LOCAL
+
+;==================================================
+;获取一个数字所有二进制位值的和
+;==================================================
+@AME36_BINARY_SUM(ARG)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	VARSET LOCAL
+	WHILE ARG
+		LOCAL += ARG & 1
+		ARG >>= 1
+	WEND
+	RETURNF LOCAL
+
+;==================================================
+;对回忆值COM部分计算的包装
+;ARG为记录CFLAG的值
+;ARG:1 - ARG:5 为五个陷落状态的最大值
+;ARG:6 为计算参数
+;==================================================
+@AME36_COM_RECOLLECTION(ARG, ARG:1, ARG:2, ARG:3, ARG:4, ARG:5, ARG:6)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	SELECTCASE AME36_FALL_STATE()
+		CASE 4, 5
+			ARG = MIN(ARG, ARG:5)
+		CASE 3
+			ARG = MIN(ARG, ARG:4)
+		CASE 2
+			ARG = MIN(ARG, ARG:3)
+		CASE 1
+			ARG = MIN(ARG, ARG:2)
+		CASE 0
+			ARG = MIN(ARG, ARG:1)
+	ENDSELECT
+	IF ARG:6 > 0
+		RETURNF ARG * (2 * ARG:5 - ARG) / ARG:6
+	ELSE
+		RETURNF ARG * (2 * ARG:5 - ARG) * (- ARG:6)
+	ENDIF
+
+;==================================================
+;优化的@YOUBI_MATCH
+;原版的执行效率实在低到没法看
+;==================================================
+@AME36_WEEKDAY_MATCH(ARG:0, ARG:1 = -1, ARG:2 = -1, ARG:3 = -1, ARG:4 = -1, ARG:5 = -1)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	FOR LOCAL, 0, 6
+		SIF ARG:LOCAL == -1
+			BREAK
+		SIF DAY % 7 == ARG:LOCAL
+			RETURNF 1
+	NEXT
+	RETURNF 0
+
+;==================================================
+;处于危险境地的判定
+;角色处于强行状态，或非恋慕时角色处于衰弱、烂醉状态，受催情药、媚药影响，或恋慕时角色处于衰弱、烂醉状态，MASTER不在身边时
+;==================================================
+@AME36_DANGEROUS(ARG)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	SIF TCVAR:ARG:FORCED_AMER
+		RETURNF 1
+	IF TALENT:ARG:AFFECTION_AMER
+		SIF (CFLAG:ARG:DOWN_AMER || TCVAR:ARG:DRUNK_AMER) && CFLAG:ARG:LOCATION_AMER != CFLAG:MASTER:LOCATION_AMER
+			RETURNF 1
+	ELSE
+		SIF CFLAG:ARG:DOWN_AMER || TCVAR:ARG:DRUNK_AMER || TCVAR:ARG:APHRODISIAC_AMER || TCVAR:ARG:MDMA_AMER
+			RETURNF 1
+	ENDIF
+	RETURNF 0
+
+;==================================================
+;可以跟随的判定
+;要求非情事中、非睡眠或陪睡中
+;==================================================
+@AME36_FOLLOWABLE(ARG)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	SIF !CFLAG:ARG:SEX_AMER && !CFLAG:ARG:ASLEEP_AMER && !CFLAG:ARG:SNUGGLE_AMER
+		RETURNF 1
+	RETURNF 0
+
+;==================================================
+;去除催眠条件之后的 @風呂逐出条件
+;==================================================
+@AME36_CLEAN_BATHCHECK()
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	SIF FLAG:TIMESTOP_AMER
+		RETURNF 0
+	SIF !GETBIT(TALENT:MASTER:GENDER_AMER, 1) && HETEROSEX(MASTER, 36)
+		RETURNF 0
+	SIF TALENT:SHAME_AMER < 0 && ABL:INTIMACY_AMER >= 5
+		RETURNF 0
+	SIF CFLAG:SEX_AMER
+		RETURNF 0
+	SIF CFLAG:ATTITUDE_AMER < 2
+		RETURNF 1
+	SIF CFLAG:FAIT_ACCOMPLI_AMER < 1
+		RETURNF 1
+	SIF !TALENT:AFFECTION_AMER
+		RETURNF 1
+	RETURNF 0
+
+;==================================================
+;生成在一天当中不变的随机数
+;种子使用CFLAG:AME36_RAND_TODAY，每天更新
+;OFFSET：用于区分各使用处的种子
+;SLIMIT：随机数上限，下限始终为0
+;==================================================
+@AME36_SRAND(OFFSET, SLIMIT)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM OFFSET
+	#DIM SLIMIT
+	RANDOMIZE CFLAG:AME36_RAND_TODAY + OFFSET
+	LOCAL = RAND:SLIMIT
+	INITRAND
+	RETURNF LOCAL
+
+;==================================================
+;经过改良的FIRSTTIME
+;MODE = 0：检查模式，不会写入
+;MODE = 1：写入模式，和原版FIRSTTIME运作机制一致
+;暂且分配10个CFLAG记录，容量为640
+;==================================================
+@AME36_FIRSTTIME(EVENT_NO, MODE = 1)
+	#LOCALSIZE 3
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM EVENT_NO
+	#DIM MODE
+
+	SIF EVENT_NO >= 640
+		RETURNF -1
+	LOCAL = EVENT_NO / 64
+	LOCAL:1 = EVENT_NO % 64
+	IF MODE
+		;--------------------------------------------------
+		;属性索引：1101～1110为自定义FIRSTTIME位存储区，LOCAL为事件号/64
+		;--------------------------------------------------
+		LOCAL:2 = GETBIT(CFLAG:(1101 + LOCAL), LOCAL:1)
+		;--------------------------------------------------
+		;属性索引：1101～1110为自定义FIRSTTIME位存储区，LOCAL为事件号/64
+		;--------------------------------------------------
+		SETBIT CFLAG:(1101 + LOCAL), LOCAL:1
+		RETURNF !LOCAL:2
+	ELSE
+		;--------------------------------------------------
+		;属性索引：1101～1110为自定义FIRSTTIME位存储区，LOCAL为事件号/64
+		;--------------------------------------------------
+		RETURNF !GETBIT(CFLAG:(1101 + LOCAL), LOCAL:1)
+	ENDIF
+	RETURNF 0
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;测试专用函数
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;测试用，提高COM回忆记录并填满当前目录的酒与料理历史
+;==================================================
+@AME36_MAX_RECOLLECTION
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	FOR LOCAL, 1201, AME36_ALCOHOL_HISTORY_BEGIN
+		;--------------------------------------------------
+		;属性索引：测试工具访问1201～1249，酒与料理历史另按目录记录
+		;--------------------------------------------------
+		CFLAG:LOCAL = 99999
+	NEXT
+	CFLAG:AME36_RECOLLECTION_303 = 0
+	;--------------------------------------------------
+	;酒按本体可饮用目录记录，不将普通整数当作历史位图写入
+	;--------------------------------------------------
+	FOR LOCAL, AME36_ALCOHOL_HISTORY_FIRST_ID, AME36_ALCOHOL_HISTORY_LAST_ID + 1
+		SIF AME36_ALCOHOL_ITEM_INDEX(LOCAL) < 0
+			CONTINUE
+		CALLF AME36_ALCOHOL_HISTORY_RECORD, TARGET, LOCAL
+	NEXT
+	;--------------------------------------------------
+	;按现有目录记录料理，不将普通整数当作料理位图写入
+	;--------------------------------------------------
+	FOR LOCAL, AME36_DISH_HISTORY_FIRST_ID, AME36_DISH_HISTORY_LAST_ID + 1
+		SIF !QOL_DISH_HAS_DATA(LOCAL)
+			CONTINUE
+		CALLF AME36_DISH_HISTORY_RECORD, TARGET, LOCAL
+	NEXT
+	RETURNF 1

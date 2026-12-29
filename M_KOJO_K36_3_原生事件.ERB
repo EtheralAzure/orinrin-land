@@ -1,0 +1,63 @@
+﻿;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;火焰猫燐口上　原生事件（V21 提前加载）
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;原生事件入口
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;原生事件：进入TRAIN时检查使用提醒，不经KOJO消息分发
+;==================================================
+@EVENTTRAIN
+#PRI
+#DIM AME36_TRAIN_PRI_ORIN_INDEX
+#DIM AME36_TRAIN_PRI_PREV_TARGET
+	AME36_TRAIN_PRI_ORIN_INDEX = GETCHARA(36)
+	SIF AME36_TRAIN_PRI_ORIN_INDEX < 0
+		RETURN 0
+	;--------------------------------------------------
+	;按当前选中口上的标识符判断归属，不依赖口上编号
+	;--------------------------------------------------
+	AME36_TRAIN_PRI_PREV_TARGET = TARGET
+	CALL KOJO_ACTIVE_INFO(AME36_TRAIN_PRI_ORIN_INDEX)
+	IF !RESULT || RESULTS != "_AME"
+		TARGET = AME36_TRAIN_PRI_PREV_TARGET
+		RETURN 0
+	ENDIF
+	;--------------------------------------------------
+	;统一为本组后续处理设置TARGET，结束后恢复
+	;--------------------------------------------------
+	TARGET = AME36_TRAIN_PRI_ORIN_INDEX
+	CALL AME36_WARN_TEXT_SETTING
+	CALL AME36_WARN_ROLEPLAY
+	CALL AME36_WARN_REAL_TIME_SAVE
+	TARGET = AME36_TRAIN_PRI_PREV_TARGET
+	RETURN 0
+
+;==================================================
+;普通日初已推进日期后，检查首次启用是否为中途切换
+;==================================================
+@EVENTTRAIN
+#LATER
+#DIM AME36_TRAIN_LATER_ORIN_INDEX
+#DIM AME36_TRAIN_LATER_PREV_TARGET
+	AME36_TRAIN_LATER_ORIN_INDEX = GETCHARA(36)
+	SIF AME36_TRAIN_LATER_ORIN_INDEX < 0
+		RETURN 0
+	;--------------------------------------------------
+	;按当前选中口上的标识符判断归属，不依赖剧本编号
+	;--------------------------------------------------
+	AME36_TRAIN_LATER_PREV_TARGET = TARGET
+	CALL KOJO_ACTIVE_INFO(AME36_TRAIN_LATER_ORIN_INDEX)
+	IF !RESULT || RESULTS != "_AME"
+		TARGET = AME36_TRAIN_LATER_PREV_TARGET
+		RETURN 0
+	ENDIF
+	;--------------------------------------------------
+	;统一为本组后续处理设置TARGET，结束后恢复
+	;--------------------------------------------------
+	TARGET = AME36_TRAIN_LATER_ORIN_INDEX
+	CALL AME36_WARN_MIDGAME_SWITCH
+	TARGET = AME36_TRAIN_LATER_PREV_TARGET
+	RETURN 0

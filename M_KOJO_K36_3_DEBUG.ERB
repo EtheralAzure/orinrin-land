@@ -221,98 +221,6 @@
     RETURN 1
 
 ;==================================================
-;阶段覆盖循环：关闭、无陷落、相识、思慕、恋慕、恋人、爱恋
-;1991保存0为关闭、1～6为阶段0～5，同步写入真实相识和陷落素质
-;思慕与恋慕互斥，恋人保留恋慕，爱恋为恋慕值2加恋人
-;==================================================
-@AME36_DEBUG_CYCLE_FALL_STATE
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTION
-    SIF TARGET < 0 || TARGET >= CHARANUM
-        RETURNF -1
-    SIF NO:TARGET != 36
-        RETURNF -1
-    IF !INRANGE(CFLAG:AME36_DEBUG_FALL_OVERRIDE, 0, 6)
-        CFLAG:AME36_DEBUG_FALL_OVERRIDE = 0
-    ELSE
-        CFLAG:AME36_DEBUG_FALL_OVERRIDE = (CFLAG:AME36_DEBUG_FALL_OVERRIDE + 1) % 7
-    ENDIF
-    LOCAL = AME36_DEBUG_FALL_STATE()
-    IF LOCAL >= 0
-        CFLAG:AME36_ACQUAINTANCE = LOCAL >= 1
-        TALENT:YEARNING_AMER = LOCAL == 2
-        TALENT:AFFECTION_AMER = LOCAL >= 3
-        TALENT:LOVER_AMER = LOCAL >= 4
-        SIF LOCAL == 5
-            TALENT:AFFECTION_AMER = 2
-    ENDIF
-    RETURNF LOCAL
-
-;==================================================
-;供正式阶段计算通过GETMETH可选调用，关闭或数据无效时返回-1
-;移除本文件后正式函数同样取得-1并继续原计算
-;==================================================
-@AME36_DEBUG_FALL_STATE
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTION
-    SIF TARGET < 0 || TARGET >= CHARANUM
-        RETURNF -1
-    SIF NO:TARGET != 36
-        RETURNF -1
-    SIF !INRANGE(CFLAG:AME36_DEBUG_FALL_OVERRIDE, 1, 6)
-        RETURNF -1
-    RETURNF CFLAG:AME36_DEBUG_FALL_OVERRIDE - 1
-
-;==================================================
-;返回覆盖阶段的最低回忆值，不改真实经历和正常阈值缓存
-;无陷落为0，其余复用现有阶段1～5的回忆要求
-;==================================================
-@AME36_DEBUG_RECOLLECTION
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTION
-    SELECTCASE AME36_DEBUG_FALL_STATE()
-        CASE 0
-            RETURNF 0
-        CASE 1
-            RETURNF AME36_RECOLLECTION1
-        CASE 2
-            RETURNF AME36_RECOLLECTION2
-        CASE 3
-            RETURNF AME36_RECOLLECTION3
-        CASE 4
-            RETURNF AME36_RECOLLECTION4
-        CASE 5
-            RETURNF AME36_RECOLLECTION5
-    ENDSELECT
-    RETURNF -1
-
-;==================================================
-;调试选项内显示当前档位，只列出实际存在的素质组合
-;==================================================
-@AME36_DEBUG_FALL_STATE_NAME
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTIONS
-    SELECTCASE AME36_DEBUG_FALL_STATE()
-        CASE 0
-            RETURNF "无"
-        CASE 1
-            RETURNF "相识"
-        CASE 2
-            RETURNF "[思慕]"
-        CASE 3
-            RETURNF "[恋慕]"
-        CASE 4
-            RETURNF "[恋人]+[恋慕]"
-        CASE 5
-            RETURNF "[爱恋]+[恋人]"
-    ENDSELECT
-    RETURNF "关闭"
-
-;==================================================
 ;为总回忆值追加同一行的黄色调试覆盖提示
 ;关闭、无效或其他角色不显示，输出后恢复原文字颜色
 ;==================================================
@@ -326,26 +234,6 @@
     PRINT 　※DEBUG覆盖中※
     SETCOLOR LOCAL
     RETURN 1
-
-;==================================================
-;阶段按钮的彩色文字，沿用PRINT_STATE的素质显示颜色
-;思慕使用C_PINK，恋人、恋慕与爱恋使用RGB(255,120,200)
-;==================================================
-@AME36_DEBUG_FALL_STATE_HTML
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTIONS
-    SELECTCASE AME36_DEBUG_FALL_STATE()
-        CASE 2
-            RETURNF @"<font color='%HEX_TO_HTML_COLOR(C_PINK)%'>[思慕]</font>"
-        CASE 3
-            RETURNF "<font color='#FF78C8'>[恋慕]</font>"
-        CASE 4
-            RETURNF "<font color='#FF78C8'>[恋人]</font>+<font color='#FF78C8'>[恋慕]</font>"
-        CASE 5
-            RETURNF "<font color='#FF78C8'>[爱恋]</font>+<font color='#FF78C8'>[恋人]</font>"
-    ENDSELECT
-    RETURNF AME36_DEBUG_FALL_STATE_NAME()
 
 ;==================================================
 ;将MASTER的生活技能和所有性技直接设为6，不读取魔法DLC
@@ -590,18 +478,6 @@
     #DIM DYNAMIC DBG_SEED
     PRINTFORML 　　P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 1)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 2)} → P{AME36_SHOP_ROOM(DBG_ID, DBG_SEED, 3)}
     RETURN 1
-
-;==================================================
-;按当日分钟显示，可保留超过午夜的小时。负数为无有效时刻
-;==================================================
-@AME36_DEBUG_HM(DBG_MIN)
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTIONS
-    #DIM DYNAMIC DBG_MIN
-    SIF DBG_MIN < 0
-        RETURNF "—"
-    RETURNF TOSTR(DBG_MIN / 60, "00") + ":" + TOSTR(DBG_MIN % 60, "00")
 
 ;==================================================
 ;按上次实际同步读取。区分岗位、上一步、跨区途中和返程，不把临时撤下的零余额当作完成

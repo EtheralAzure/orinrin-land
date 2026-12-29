@@ -3,72 +3,6 @@
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
 ;==================================================
-;种子除以1000003的余数沿用排班评分，商提供独立的360种等概率偏移
-;班号混入后按六、五、四、三逐次取余。选出的房间用候选区末项覆盖，站次从零开始
-;==================================================
-@AME36_SHOP_ROOM(WK_ID, WK_SEED, WK_STOP = 0)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_ID
-	#DIM DYNAMIC WK_SEED
-	#DIM DYNAMIC WK_STOP
-	#DIM DYNAMIC WK_POOL, 6
-	#DIM DYNAMIC WK_CODE
-	#DIM DYNAMIC WK_PICK
-	#DIM DYNAMIC WK_N
-	SIF WK_ID <= 0 || WK_SEED < 0 || !INRANGE(WK_STOP, 0, 3)
-		RETURNF 0
-	WK_POOL:0 = P202中央广场, P211酒屋, P216杂货店, P215花屋, P213铃奈庵, P227蔬菜店
-	WK_CODE = (WK_ID * 7919 + WK_SEED % 1000003) % 1000003
-	WK_CODE = (WK_CODE * WK_CODE % 1000003 + WK_SEED / 1000003) % 360
-	FOR WK_N, 0, WK_STOP + 1
-		WK_PICK = WK_CODE % (6 - WK_N)
-		SIF WK_N == WK_STOP
-			RETURNF WK_POOL:WK_PICK
-		WK_POOL:WK_PICK = WK_POOL:(5 - WK_N)
-		WK_CODE = WK_CODE / (6 - WK_N)
-	NEXT
-	RETURNF 0
-
-;==================================================
-;未面识时仅估算地形距离。实际准入仍由通用赶路检查，不为估时开放地上停留
-;没有有效起点或路径时以预计开工为最迟判定点
-;==================================================
-@AME36_SHOP_DEPART(WK_FROM, WK_TO, WK_NOMINAL)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_FROM
-	#DIM DYNAMIC WK_TO
-	#DIM DYNAMIC WK_NOMINAL
-	#DIM DYNAMIC WK_A
-	#DIM DYNAMIC WK_B
-	#DIM DYNAMIC WK_EXIT
-	#DIM DYNAMIC WK_ENTRY
-	#DIM DYNAMIC WK_FIRST
-	#DIM DYNAMIC WK_LAST
-	#DIM DYNAMIC WK_CROSS
-	WK_A = AME36_SCHEDULE_AREA(WK_FROM)
-	WK_B = AME36_SCHEDULE_AREA(WK_TO)
-	SIF WK_A < 0 || WK_B < 0
-		RETURNF WK_NOMINAL
-	IF WK_A == WK_B
-		WK_FIRST = MOVEMENT_DISTANCE(WK_FROM, WK_TO)
-	ELSE
-		WK_EXIT = AME36_SCHEDULE_ENTRY(WK_A)
-		WK_ENTRY = AME36_SCHEDULE_ENTRY(WK_B)
-		SIF !WK_EXIT || !WK_ENTRY
-			RETURNF WK_NOMINAL
-		WK_FIRST = MOVEMENT_DISTANCE(WK_FROM, WK_EXIT)
-		WK_CROSS = AME36_CROSS_MINUTES(WK_A, WK_B)
-		WK_LAST = MOVEMENT_DISTANCE(WK_ENTRY, WK_TO)
-	ENDIF
-	SIF WK_FIRST < 0 || WK_LAST < 0 || WK_CROSS < 0
-		RETURNF WK_NOMINAL
-	RETURNF WK_NOMINAL - (WK_FIRST + WK_LAST) * AME36_PLAN_FAST_MINUTES - WK_CROSS
-
-;==================================================
 ;真实同步和初见置位前共用。续班以上一班结束为节点，首班才从预计开工倒推
 ;已面识时只追溯尚未同步的初见。剧情换首更新工作时钟，新增工作不追溯到换首之前
 ;==================================================
@@ -202,26 +136,3 @@
 		AME36_TRIP_PLACE = 0
 	ENDIF
 	RETURN 1
-
-
-;==================================================
-;按本班实际计划时长分四站。默认每站60分钟，剧情改时长后站次与换站上界按同一比例计算
-;==================================================
-@AME36_SHOP_INDEX(WK_ELAPSED, WK_MINS)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_ELAPSED
-	#DIM DYNAMIC WK_MINS
-	RETURNF LIMIT(WK_ELAPSED * 4 / MAX(1, WK_MINS), 0, 3)
-
-;==================================================
-;返回从开工到本站结束的累计分钟，向上取整，末站恰好用完总时长
-;==================================================
-@AME36_SHOP_BOUNDARY(WK_STOP, WK_MINS)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_STOP
-	#DIM DYNAMIC WK_MINS
-	RETURNF ((WK_STOP + 1) * WK_MINS + 3) / 4

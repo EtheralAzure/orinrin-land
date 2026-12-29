@@ -87,35 +87,6 @@
 ;--------------------------------------------------
 
 ;==================================================
-;原生事件：进入TRAIN时检查使用提醒，不经KOJO消息分发
-;==================================================
-@EVENTTRAIN
-#PRI
-#DIM AME36_TRAIN_PRI_ORIN_INDEX
-#DIM AME36_TRAIN_PRI_PREV_TARGET
-	AME36_TRAIN_PRI_ORIN_INDEX = GETCHARA(36)
-	SIF AME36_TRAIN_PRI_ORIN_INDEX < 0
-		RETURN 0
-	;--------------------------------------------------
-	;按当前选中口上的标识符判断归属，不依赖口上编号
-	;--------------------------------------------------
-	AME36_TRAIN_PRI_PREV_TARGET = TARGET
-	CALL KOJO_ACTIVE_INFO(AME36_TRAIN_PRI_ORIN_INDEX)
-	IF !RESULT || RESULTS != "_AME"
-		TARGET = AME36_TRAIN_PRI_PREV_TARGET
-		RETURN 0
-	ENDIF
-	;--------------------------------------------------
-	;统一为本组后续处理设置TARGET，结束后恢复
-	;--------------------------------------------------
-	TARGET = AME36_TRAIN_PRI_ORIN_INDEX
-	CALL AME36_WARN_TEXT_SETTING
-	CALL AME36_WARN_ROLEPLAY
-	CALL AME36_WARN_REAL_TIME_SAVE
-	TARGET = AME36_TRAIN_PRI_PREV_TARGET
-	RETURN 0
-
-;==================================================
 ;占位提醒：仅本剧本启用且口上文本关闭时提示一次
 ;调用前由原生EVENTTRAIN确认本口上并将TARGET设为燐
 ;先检查文本开关，再使用FIRSTTIME(4)；标记随燐的CFLAG存档
@@ -135,33 +106,6 @@
 		CALL COLORMESSAGE("注意：本口上的部分自定义机制依赖口上文本开启。游玩期间请勿关闭口上文本，否则可能导致计数、重置及行为限制异常。", C_RED, 2, 1)
 		FORCEWAIT
 	ENDIF
-	RETURN 0
-
-;==================================================
-;普通日初已推进日期后，检查首次启用是否为中途切换
-;==================================================
-@EVENTTRAIN
-#LATER
-#DIM AME36_TRAIN_LATER_ORIN_INDEX
-#DIM AME36_TRAIN_LATER_PREV_TARGET
-	AME36_TRAIN_LATER_ORIN_INDEX = GETCHARA(36)
-	SIF AME36_TRAIN_LATER_ORIN_INDEX < 0
-		RETURN 0
-	;--------------------------------------------------
-	;按当前选中口上的标识符判断归属，不依赖剧本编号
-	;--------------------------------------------------
-	AME36_TRAIN_LATER_PREV_TARGET = TARGET
-	CALL KOJO_ACTIVE_INFO(AME36_TRAIN_LATER_ORIN_INDEX)
-	IF !RESULT || RESULTS != "_AME"
-		TARGET = AME36_TRAIN_LATER_PREV_TARGET
-		RETURN 0
-	ENDIF
-	;--------------------------------------------------
-	;统一为本组后续处理设置TARGET，结束后恢复
-	;--------------------------------------------------
-	TARGET = AME36_TRAIN_LATER_ORIN_INDEX
-	CALL AME36_WARN_MIDGAME_SWITCH
-	TARGET = AME36_TRAIN_LATER_PREV_TARGET
 	RETURN 0
 
 ;==================================================

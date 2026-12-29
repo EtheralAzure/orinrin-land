@@ -911,17 +911,6 @@
     NEXT
 
 ;==================================================
-;仅折算本次新增的整数消耗或信赖，按最近整数取值
-;==================================================
-@AME36_COM304_SCALE(FULL_VALUE, WORK_MINUTES)
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTION
-    #DIM DYNAMIC FULL_VALUE
-    #DIM DYNAMIC WORK_MINUTES
-    RETURNF SIGN(FULL_VALUE) * ((ABS(FULL_VALUE) * WORK_MINUTES + 15) / 30)
-
-;==================================================
 ;采购特色奖励预留。实际记账后只登记本次换站资格，不追加奖励
 ;==================================================
 @AME36_COM304_SHOP_BONUS(WORK_MINUTES, HELP_AMOUNT)
@@ -961,31 +950,6 @@
         TFLAG:TRUST_CHANGE_AMER = 0
     ENDIF
     RETURN 0
-
-;==================================================
-;半小时帮工量。每小时曲线乘成败倍率（十分制）和波动百分比，最后四舍五入
-;==================================================
-@AME36_COM304_AMOUNT(WORK_SKILL, WORK_OUTCOME, WORK_PERCENT)
-    #LOCALSIZE 1
-    #LOCALSSIZE 1
-    #FUNCTION
-    #DIM DYNAMIC WORK_SKILL
-    #DIM DYNAMIC WORK_OUTCOME
-    #DIM DYNAMIC WORK_PERCENT
-    #DIM DYNAMIC HOURLY_AMOUNT
-    #DIM DYNAMIC OUTCOME_RATE
-    HOURLY_AMOUNT = 15 * WORK_SKILL * WORK_SKILL + 27 * WORK_SKILL + 4
-    SELECTCASE WORK_OUTCOME
-        CASE -1
-            OUTCOME_RATE = 1
-        CASE 0
-            OUTCOME_RATE = 10
-        CASE 1
-            OUTCOME_RATE = 20
-        CASEELSE
-            RETURNF 0
-    ENDSELECT
-    RETURNF (HOURLY_AMOUNT * OUTCOME_RATE * WORK_PERCENT + 1000) / 2000
 
 ;==================================================
 ;先选定本次时间因子，试算和本体最终推进共用同一类型

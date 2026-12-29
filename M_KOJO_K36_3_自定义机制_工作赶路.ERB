@@ -44,37 +44,6 @@
 	RETURN RESULT:7
 
 ;==================================================
-;只认阿燐的实际起点，特殊位置不代入地底入口
-;==================================================
-@AME36_WORK_ORIGIN(WK_PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_PLACE
-	SIF AME36_SCHEDULE_AREA(WK_PLACE) < 0
-		RETURNF 0
-	RETURNF WK_PLACE
-
-;==================================================
-;不同区域之间按安全路线的四分之一计时。零分钟边有效，不足整分钟的余数向上取整
-;==================================================
-@AME36_CROSS_MINUTES(WK_A, WK_B)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC WK_A
-	#DIM DYNAMIC WK_B
-	#DIM DYNAMIC WK_BASE
-	SIF WK_A < 0 || WK_B < 0 || WK_A == WK_B
-		RETURNF -1
-	SIF !GET_EXISTMAP(WK_A) || !GET_EXISTMAP(WK_B)
-		RETURNF -1
-	WK_BASE = MOVEMENT_CROSS_MAP_DISTANCE(WK_A, WK_B, 0)
-	SIF WK_BASE < 0
-		RETURNF -1
-	RETURNF (WK_BASE + 3) / 4
-
-;==================================================
 ;同区逐步走，异区先走至出口。到出口后返回目标入口与整段跨区分钟，跨区前再验准入
 ;==================================================
 @AME36_ROUTE_LEG(CHARA, WK_FROM, WK_TO, WK_PACE)
@@ -208,30 +177,6 @@
 	CFLAG:CHARA:IN_SAME_ROOM_AMER = 1
 	TCVAR:CHARA:GREETED_NOW_AMER = 1
 	RETURN 1
-
-;==================================================
-;工作出发与主动等待共用。已有同行、约会、时停和不可移动状态不被临时同行覆盖
-;==================================================
-@AME36_WORK_CAN_RIDE(CHARA, WK_SWAP = 0)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC WK_OTHER
-	#DIM DYNAMIC WK_SWAP
-	SIF !AME36_SCHEDULE_ACTIVE() || !CFLAG:CHARA:HAS_MET_AMER || !CFLAG:CHARA:AME36_ACQUAINTANCE || AME36_WORK_BLOCKED(CHARA) || !AME36_SCHEDULE_CAN_TRAVEL(CHARA, WK_SWAP ? 2 # 1)
-		RETURNF 0
-	SIF CFLAG:CHARA:LOCATION_AMER != CFLAG:MASTER:LOCATION_AMER || TFLAG:ON_ROAD_AMER || !SHIRAHU(CHARA) || QOL_TIMESTOP_IS_ACTIVE() || M_TFLAG:TIME_LOOP_AMER
-		RETURNF 0
-	SIF CFLAG:MASTER:ASLEEP_AMER || CFLAG:MASTER:DOWN_AMER || CFLAG:MASTER:SEX_AMER || GETBIT(FLAG:SNEAKING_AMER, 0) || IS_GAP_GUEST(MASTER)
-		RETURNF 0
-	SIF CFLAG:MASTER:FOLLOWING_AMER || HAS_ANY_COMPANION() || TFLAG:CARRY_AMER == CHARA
-		RETURNF 0
-	FOR WK_OTHER, 1, CHARANUM
-		SIF CFLAG:WK_OTHER:FOLLOWING_AMER
-			RETURNF 0
-	NEXT
-	RETURNF 1
 
 ;==================================================
 ;提交前重读当前工作、双方状态、完整路径与费用。返回一为普通同行，二为TSP，三为明确拒绝

@@ -1,0 +1,506 @@
+﻿;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;火焰猫燐口上　方法函数・日程（V21 提前加载）
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;工作
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;宴会、产假及本体指定休假优先
+;==================================================
+@AME36_WORK_BLOCKED(CHARA)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	SIF CFLAG:CHARA:BANNED_AMER || CFLAG:CHARA:MATERNITY_AMER || CFLAG:CHARA:WEDDING_DAY_AMER == DAY:DAYS_AMER
+		RETURNF 1
+	SIF CFLAG:CHARA:DOWN_AMER || TCVAR:CHARA:DRUNK_AMER || ADD_BANQUET_PREVENT_MOVEMENT(CHARA)
+		RETURNF 1
+	SIF CFLAG:CHARA:BANQUET_PARTICIPATION_AMER || (CFLAG:CHARA:ACTION_AMER == 5 && INRANGE(CFLAG:CHARA:JOB_TYPE_AMER, JOB_宴会準備, JOB_お酒))
+		RETURNF 1
+	RETURNF 0
+
+;==================================================
+;月额度按最后一次请假的绝对日识别。日历月首日重复进日初也不重复清零，非法记录拒绝使用
+;==================================================
+@AME36_LEAVE_USED(CHARA)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	#DIM DYNAMIC WK_LAST
+	#DIM DYNAMIC WK_USED
+	SIF !INRANGE(DAY:DAYS_AMER, 1, AME36_RS_DAY_MAX) || !INRANGE(DAY:DATE_AMER, 1, 31)
+		RETURNF -1
+	WK_LAST = CFLAG:CHARA:AME36_LEAVE_DAYS >> 2
+	WK_USED = CFLAG:CHARA:AME36_LEAVE_DAYS & 3
+	SIF !INRANGE(WK_LAST, 0, DAY:DAYS_AMER) || (WK_LAST && !WK_USED)
+		RETURNF -1
+	SIF !WK_LAST || DAY:DAYS_AMER - WK_LAST >= DAY:DATE_AMER
+		RETURNF 0
+	RETURNF WK_USED
+
+;==================================================
+;只有本体仍持有正编号、已退出工作且已清零余额时，才将收工视为已结算
+;==================================================
+@AME36_WORK_NATIVE_END(CHARA)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	RETURNF TCVAR:CHARA:AME36_WK_ID > 0 && CFLAG:CHARA:ACTION_AMER != 5 && BASE:CHARA:WORK_REMAINING_AMER <= 0
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;工作赶路
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;只认阿燐的实际起点，特殊位置不代入地底入口
+;==================================================
+@AME36_WORK_ORIGIN(WK_PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_PLACE
+	SIF AME36_SCHEDULE_AREA(WK_PLACE) < 0
+		RETURNF 0
+	RETURNF WK_PLACE
+
+;==================================================
+;不同区域之间按安全路线的四分之一计时。零分钟边有效，不足整分钟的余数向上取整
+;==================================================
+@AME36_CROSS_MINUTES(WK_A, WK_B)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_A
+	#DIM DYNAMIC WK_B
+	#DIM DYNAMIC WK_BASE
+	SIF WK_A < 0 || WK_B < 0 || WK_A == WK_B
+		RETURNF -1
+	SIF !GET_EXISTMAP(WK_A) || !GET_EXISTMAP(WK_B)
+		RETURNF -1
+	WK_BASE = MOVEMENT_CROSS_MAP_DISTANCE(WK_A, WK_B, 0)
+	SIF WK_BASE < 0
+		RETURNF -1
+	RETURNF (WK_BASE + 3) / 4
+
+;==================================================
+;工作出发与主动等待共用。已有同行、约会、时停和不可移动状态不被临时同行覆盖
+;==================================================
+@AME36_WORK_CAN_RIDE(CHARA, WK_SWAP = 0)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	#DIM DYNAMIC WK_OTHER
+	#DIM DYNAMIC WK_SWAP
+	SIF !AME36_SCHEDULE_ACTIVE() || !CFLAG:CHARA:HAS_MET_AMER || !CFLAG:CHARA:AME36_ACQUAINTANCE || AME36_WORK_BLOCKED(CHARA) || !AME36_SCHEDULE_CAN_TRAVEL(CHARA, WK_SWAP ? 2 # 1)
+		RETURNF 0
+	SIF CFLAG:CHARA:LOCATION_AMER != CFLAG:MASTER:LOCATION_AMER || TFLAG:ON_ROAD_AMER || !SHIRAHU(CHARA) || QOL_TIMESTOP_IS_ACTIVE() || M_TFLAG:TIME_LOOP_AMER
+		RETURNF 0
+	SIF CFLAG:MASTER:ASLEEP_AMER || CFLAG:MASTER:DOWN_AMER || CFLAG:MASTER:SEX_AMER || GETBIT(FLAG:SNEAKING_AMER, 0) || IS_GAP_GUEST(MASTER)
+		RETURNF 0
+	SIF CFLAG:MASTER:FOLLOWING_AMER || HAS_ANY_COMPANION() || TFLAG:CARRY_AMER == CHARA
+		RETURNF 0
+	FOR WK_OTHER, 1, CHARANUM
+		SIF CFLAG:WK_OTHER:FOLLOWING_AMER
+			RETURNF 0
+	NEXT
+	RETURNF 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;指令
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;仅折算本次新增的整数消耗或信赖，按最近整数取值
+;==================================================
+@AME36_COM304_SCALE(FULL_VALUE, WORK_MINUTES)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    #DIM DYNAMIC FULL_VALUE
+    #DIM DYNAMIC WORK_MINUTES
+    RETURNF SIGN(FULL_VALUE) * ((ABS(FULL_VALUE) * WORK_MINUTES + 15) / 30)
+
+;==================================================
+;半小时帮工量。每小时曲线乘成败倍率（十分制）和波动百分比，最后四舍五入
+;==================================================
+@AME36_COM304_AMOUNT(WORK_SKILL, WORK_OUTCOME, WORK_PERCENT)
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    #FUNCTION
+    #DIM DYNAMIC WORK_SKILL
+    #DIM DYNAMIC WORK_OUTCOME
+    #DIM DYNAMIC WORK_PERCENT
+    #DIM DYNAMIC HOURLY_AMOUNT
+    #DIM DYNAMIC OUTCOME_RATE
+    HOURLY_AMOUNT = 15 * WORK_SKILL * WORK_SKILL + 27 * WORK_SKILL + 4
+    SELECTCASE WORK_OUTCOME
+        CASE -1
+            OUTCOME_RATE = 1
+        CASE 0
+            OUTCOME_RATE = 10
+        CASE 1
+            OUTCOME_RATE = 20
+        CASEELSE
+            RETURNF 0
+    ENDSELECT
+    RETURNF (HOURLY_AMOUNT * OUTCOME_RATE * WORK_PERCENT + 1000) / 2000
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;排班
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;四项工作的显示名，未知编号返回空串
+;==================================================
+@AME36_WORK_NAME(RS_KIND)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTIONS
+	#DIM DYNAMIC RS_KIND
+	SELECTCASE RS_KIND
+		CASE AME36_WORK_SPIRITS
+			RETURNF "管理怨灵"
+		CASE AME36_WORK_GARDEN
+			RETURNF "照料花园"
+		CASE AME36_WORK_STUDY
+			RETURNF "整理书房"
+		CASE AME36_WORK_SHOP
+			RETURNF "地上采购"
+	ENDSELECT
+	RETURNF ""
+
+;==================================================
+;读写前只认阿燐本人的登记位置，不依赖TARGET或角色排列顺序
+;==================================================
+@AME36_ROSTER_OWNER(CHARA)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	SIF CHARA < 0 || CHARA >= CHARANUM
+		RETURNF 0
+	RETURNF NO:CHARA == 36 && GETCHARA(36) == CHARA
+
+;==================================================
+;传入前日结转状态及当天是否管理怨灵，返回低3位状态与高3位欠班。每天最多清偿一次
+;==================================================
+@AME36_ROSTER_STEP(RS_BEFORE, RS_MANAGED)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC RS_BEFORE
+	#DIM DYNAMIC RS_MANAGED
+	#DIM DYNAMIC RS_G
+	#DIM DYNAMIC RS_DEBT
+	RS_G = RS_BEFORE & 7
+	RS_DEBT = RS_BEFORE >> 3
+	IF RS_MANAGED
+		RS_G = RS_G <= 3 ? MIN(3, RS_G + 1) # 1
+		RS_DEBT = MAX(0, RS_DEBT - 1)
+	ELSE
+		SELECTCASE RS_G
+			CASE 3
+				RS_G = AME36_RS_BUFFERED
+			CASE AME36_RS_BUFFERED
+				RS_G = AME36_RS_GAP_TWO
+			CASE AME36_RS_GAP, AME36_RS_GAP_TWO
+				RS_DEBT = MIN(AME36_RS_DEBT_MAX, RS_DEBT + 1)
+			CASEELSE
+				RS_G = AME36_RS_GAP
+		ENDSELECT
+	ENDIF
+	RETURNF RS_G | (RS_DEBT << 3)
+
+;==================================================
+;返回当天禁假位。用完空缺资格就必须出勤，真正超限才另标补班
+;==================================================
+@AME36_ROSTER_DUE(RS_BEFORE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC RS_BEFORE
+	SIF RS_BEFORE >> 3
+		RETURNF AME36_RS_REQUIRED | AME36_RS_MAKEUP
+	SIF GROUPMATCH(RS_BEFORE, AME36_RS_GAP, AME36_RS_GAP_TWO)
+		RETURNF AME36_RS_REQUIRED
+	RETURNF 0
+
+;==================================================
+;距上次计入周期的日期差。新表没有旧记录时按已观察天数起算，满窗仍未安排时优先补足
+;==================================================
+@AME36_ROSTER_AGE(RS_DATE, RS_LASTDAY, RS_N)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC RS_DATE
+	#DIM DYNAMIC RS_LASTDAY
+	#DIM DYNAMIC RS_N
+	SIF RS_LASTDAY
+		RETURNF MIN(14, RS_DATE - RS_LASTDAY)
+	RETURNF RS_N == AME36_RS_DAYS ? AME36_RS_SHOP_MAX # RS_N + 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;日程
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;日程仅按绝对日判断，玩家当前区域和居住地均不参与
+;==================================================
+@AME36_SCHEDULE_ACTIVE()
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	RETURNF AME36_PLAN_COUNT > 0 && AME36_PLAN_DAY == DAY:DAYS_AMER
+
+;==================================================
+;实际房间返回所属区域，神社为零。无名房间、区域上限、途中、待客室和隙间均返回负一
+;==================================================
+@AME36_SCHEDULE_AREA(PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC PLACE
+	#DIM DYNAMIC LOCAL_MAP
+	SIF PLACE <= 0 || GMF_AT_MAP(PLACE) != 1
+		RETURNF -1
+	LOCAL_MAP = GET_MAPID(PLACE)
+	SIF PLACE >= MAXROOM(LOCAL_MAP)
+		RETURNF -1
+	RETURNF LOCAL_MAP
+
+;==================================================
+;指定区域的真实入口。全图入口表未就绪时不采用本体的临时默认房号
+;==================================================
+@AME36_SCHEDULE_ENTRY(LOCAL_MAP)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC LOCAL_MAP
+	#DIM DYNAMIC ENTRY_ROOM
+	SIF !GMF_EFFECTIVE_MAXROOM(LOCAL_MAP)
+		RETURNF 0
+	SIF !GMF_ENTRANCE:LOCAL_MAP
+		RETURNF 0
+	ENTRY_ROOM = GET_ENTRANCE(LOCAL_MAP)
+	SIF AME36_SCHEDULE_AREA(ENTRY_ROOM) != LOCAL_MAP || !GRAPH_NODE_EXISTS(ENTRY_ROOM)
+		RETURNF 0
+	RETURNF ENTRY_ROOM
+
+;==================================================
+;同区移动两端都须为实际房间，不能把两个无效地点视作同区
+;==================================================
+@AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC FROM_PLACE
+	#DIM DYNAMIC TO_PLACE
+	#DIM DYNAMIC LOCAL_MAP
+	LOCAL_MAP = AME36_SCHEDULE_AREA(FROM_PLACE)
+	RETURNF LOCAL_MAP >= 0 && AME36_SCHEDULE_AREA(TO_PLACE) == LOCAL_MAP
+
+;==================================================
+;逐步检查同区连接及指定角色的通行权。恢复本体的移动拒绝提示
+;==================================================
+@AME36_SCHEDULE_CAN_ENTER(CHARA, FROM_PLACE, TO_PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	#DIM DYNAMIC FROM_PLACE
+	#DIM DYNAMIC TO_PLACE
+	#DIM DYNAMIC OLD_MESSAGE
+	#DIM DYNAMIC ALLOWED
+	SIF !AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE) || !(CAN_MOVE(FROM_PLACE, TO_PLACE) & 1)
+		RETURNF 0
+	SIF !GRAPH_NODE_EXISTS(TO_PLACE)
+		RETURNF 0
+	IF CHARA == GETCHARA(36) && !CFLAG:CHARA:HAS_MET_AMER && GET_MAPID(TO_PLACE) == MAP地底
+		SIF !AME36_PREMEET_ROOM(TO_PLACE)
+			RETURNF 0
+	ENDIF
+	OLD_MESSAGE = TFLAG:MOVE_DENIAL_AMER
+	ALLOWED = MAP_CAN_MOVE(TO_PLACE, CHARA)
+	TFLAG:MOVE_DENIAL_AMER = OLD_MESSAGE
+	RETURNF ALLOWED
+
+;==================================================
+;先排除同区内不可达的点对，再取下一步。本体完整路径保留在RESULT中
+;==================================================
+@AME36_ROUTE_NEXT_PLACE(FROM_PLACE, TO_PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC FROM_PLACE
+	#DIM DYNAMIC TO_PLACE
+	SIF FROM_PLACE == TO_PLACE || !AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE)
+		RETURNF 0
+	SIF MOVEMENT_DISTANCE(FROM_PLACE, TO_PLACE) <= 0
+		RETURNF 0
+	RETURNF MAX(0, MOVEMENT_NEXT_LOCATIONS(FROM_PLACE, TO_PLACE))
+
+;==================================================
+;读取一次移动可用性。FOR_WORK为一时赶路，二仅供在岗采购换站，允许保持工作状态
+;==================================================
+@AME36_SCHEDULE_CAN_TRAVEL(CHARA, FOR_WORK = 0)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	#DIM DYNAMIC FOR_WORK
+	SIF FLAG:TIMESTOP_AMER || MOVEMENTスキップ判定(CHARA) || IS_GAP_GUEST(CHARA)
+		RETURNF 0
+	SIF CFLAG:CHARA:ASLEEP_AMER || CFLAG:CHARA:DOWN_AMER || TCVAR:CHARA:DRUNK_AMER || CFLAG:CHARA:SNUGGLE_AMER
+		RETURNF 0
+	SIF (FOR_WORK != 2 && (CFLAG:CHARA:ACTION_AMER == 5 || 仕事中チェック(CHARA))) || CFLAG:CHARA:BANQUET_PARTICIPATION_AMER || ADD_BANQUET_PREVENT_MOVEMENT(CHARA)
+		RETURNF 0
+	SIF CFLAG:CHARA:HOSTED_AMER || CFLAG:CHARA:SEX_AMER || CFLAG:CHARA:FOLLOWING_AMER || IS_DATING_WITH_PLAYER(CHARA)
+		RETURNF 0
+	SIF !IS_ACTIVE(CHARA) || (!FOR_WORK && !BETWEENTIME(CFLAG:CHARA:WAKE_TIME_AMER, CFLAG:CHARA:RETURN_HOME_TIME_AMER))
+		RETURNF 0
+	IF CFLAG:CHARA:DELAY_AMER
+		SIF !FOR_WORK || !AME36_WAKE_DELAY(CHARA)
+			RETURNF 0
+	ENDIF
+	RETURNF 1
+
+;==================================================
+;只有晨间首次清醒后与起床延迟同步递减的部分可以被工作覆盖
+;==================================================
+@AME36_WAKE_DELAY(CHARA)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	RETURNF AME36_WAKE_LIMIT > TIME:MINUTES_AMER && CFLAG:CHARA:DELAY_AMER == AME36_WAKE_LIMIT - TIME:MINUTES_AMER
+
+;==================================================
+;初见前真实地底房间。零禁入，一可停留，二室内过路，三室外过路，四为其他通行点
+;==================================================
+@AME36_PREMEET_ROOM(PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC PLACE
+	SELECTCASE PLACE
+		CASE P921澡堂, P922更衣间, P934温泉
+			RETURNF 0
+		CASE P912阿燐私室, P928灼热地狱遗迹, P920书斋, P925薔薇园, P933酒场
+			RETURNF 1
+		CASE P905一层走廊, P909厨房, P913食堂, P914二层走廊
+			RETURNF 2
+		CASE P901地灵殿前, P923后院, P926中庭, P931大街, P932后街
+			RETURNF 3
+	ENDSELECT
+	SIF AME36_SCHEDULE_AREA(PLACE) == MAP地底 && GRAPH_NODE_EXISTS(PLACE)
+		RETURNF 4
+	RETURNF 0
+
+;==================================================
+;自由活动、救援和普通工作选择去向时才读面识。切换资格不重建当日表
+;==================================================
+@AME36_SCHEDULE_CAN_STOP(CHARA, PLACE)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC CHARA
+	#DIM DYNAMIC PLACE
+	RETURNF CFLAG:CHARA:HAS_MET_AMER || AME36_PREMEET_ROOM(PLACE) == 1
+
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+;采购
+;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
+
+;==================================================
+;种子除以1000003的余数沿用排班评分，商提供独立的360种等概率偏移
+;班号混入后按六、五、四、三逐次取余。选出的房间用候选区末项覆盖，站次从零开始
+;==================================================
+@AME36_SHOP_ROOM(WK_ID, WK_SEED, WK_STOP = 0)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_ID
+	#DIM DYNAMIC WK_SEED
+	#DIM DYNAMIC WK_STOP
+	#DIM DYNAMIC WK_POOL, 6
+	#DIM DYNAMIC WK_CODE
+	#DIM DYNAMIC WK_PICK
+	#DIM DYNAMIC WK_N
+	SIF WK_ID <= 0 || WK_SEED < 0 || !INRANGE(WK_STOP, 0, 3)
+		RETURNF 0
+	WK_POOL:0 = P202中央广场, P211酒屋, P216杂货店, P215花屋, P213铃奈庵, P227蔬菜店
+	WK_CODE = (WK_ID * 7919 + WK_SEED % 1000003) % 1000003
+	WK_CODE = (WK_CODE * WK_CODE % 1000003 + WK_SEED / 1000003) % 360
+	FOR WK_N, 0, WK_STOP + 1
+		WK_PICK = WK_CODE % (6 - WK_N)
+		SIF WK_N == WK_STOP
+			RETURNF WK_POOL:WK_PICK
+		WK_POOL:WK_PICK = WK_POOL:(5 - WK_N)
+		WK_CODE = WK_CODE / (6 - WK_N)
+	NEXT
+	RETURNF 0
+
+;==================================================
+;未面识时仅估算地形距离。实际准入仍由通用赶路检查，不为估时开放地上停留
+;没有有效起点或路径时以预计开工为最迟判定点
+;==================================================
+@AME36_SHOP_DEPART(WK_FROM, WK_TO, WK_NOMINAL)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_FROM
+	#DIM DYNAMIC WK_TO
+	#DIM DYNAMIC WK_NOMINAL
+	#DIM DYNAMIC WK_A
+	#DIM DYNAMIC WK_B
+	#DIM DYNAMIC WK_EXIT
+	#DIM DYNAMIC WK_ENTRY
+	#DIM DYNAMIC WK_FIRST
+	#DIM DYNAMIC WK_LAST
+	#DIM DYNAMIC WK_CROSS
+	WK_A = AME36_SCHEDULE_AREA(WK_FROM)
+	WK_B = AME36_SCHEDULE_AREA(WK_TO)
+	SIF WK_A < 0 || WK_B < 0
+		RETURNF WK_NOMINAL
+	IF WK_A == WK_B
+		WK_FIRST = MOVEMENT_DISTANCE(WK_FROM, WK_TO)
+	ELSE
+		WK_EXIT = AME36_SCHEDULE_ENTRY(WK_A)
+		WK_ENTRY = AME36_SCHEDULE_ENTRY(WK_B)
+		SIF !WK_EXIT || !WK_ENTRY
+			RETURNF WK_NOMINAL
+		WK_FIRST = MOVEMENT_DISTANCE(WK_FROM, WK_EXIT)
+		WK_CROSS = AME36_CROSS_MINUTES(WK_A, WK_B)
+		WK_LAST = MOVEMENT_DISTANCE(WK_ENTRY, WK_TO)
+	ENDIF
+	SIF WK_FIRST < 0 || WK_LAST < 0 || WK_CROSS < 0
+		RETURNF WK_NOMINAL
+	RETURNF WK_NOMINAL - (WK_FIRST + WK_LAST) * AME36_PLAN_FAST_MINUTES - WK_CROSS
+
+;==================================================
+;按本班实际计划时长分四站。默认每站60分钟，剧情改时长后站次与换站上界按同一比例计算
+;==================================================
+@AME36_SHOP_INDEX(WK_ELAPSED, WK_MINS)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_ELAPSED
+	#DIM DYNAMIC WK_MINS
+	RETURNF LIMIT(WK_ELAPSED * 4 / MAX(1, WK_MINS), 0, 3)
+
+;==================================================
+;返回从开工到本站结束的累计分钟，向上取整，末站恰好用完总时长
+;==================================================
+@AME36_SHOP_BOUNDARY(WK_STOP, WK_MINS)
+	#LOCALSIZE 1
+	#LOCALSSIZE 1
+	#FUNCTION
+	#DIM DYNAMIC WK_STOP
+	#DIM DYNAMIC WK_MINS
+	RETURNF ((WK_STOP + 1) * WK_MINS + 3) / 4

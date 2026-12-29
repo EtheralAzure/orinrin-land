@@ -55,15 +55,6 @@
 	RETURN 1
 
 ;==================================================
-;日程仅按绝对日判断，玩家当前区域和居住地均不参与
-;==================================================
-@AME36_SCHEDULE_ACTIVE()
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	RETURNF AME36_PLAN_COUNT > 0 && AME36_PLAN_DAY == DAY:DAYS_AMER
-
-;==================================================
 ;记录普通指令回合中确实被选中并且在场的燐
 ;==================================================
 @AME36_SCHEDULE_MARK_INTERACTION(CHARA)
@@ -73,118 +64,6 @@
 	SIF AME36_SCHEDULE_ACTIVE() && CFLAG:CHARA:AME36_IS_TARGET && CFLAG:CHARA:LOCATION_AMER == CFLAG:MASTER:LOCATION_AMER && !GROUPMATCH(SELECTCOM, 400, 405, 464)
 		AME36_PLAN_INTERACTION = 1
 	RETURN 0
-
-;==================================================
-;实际房间返回所属区域，神社为零。无名房间、区域上限、途中、待客室和隙间均返回负一
-;==================================================
-@AME36_SCHEDULE_AREA(PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC PLACE
-	#DIM DYNAMIC LOCAL_MAP
-	SIF PLACE <= 0 || GMF_AT_MAP(PLACE) != 1
-		RETURNF -1
-	LOCAL_MAP = GET_MAPID(PLACE)
-	SIF PLACE >= MAXROOM(LOCAL_MAP)
-		RETURNF -1
-	RETURNF LOCAL_MAP
-
-;==================================================
-;指定区域的真实入口。全图入口表未就绪时不采用本体的临时默认房号
-;==================================================
-@AME36_SCHEDULE_ENTRY(LOCAL_MAP)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC LOCAL_MAP
-	#DIM DYNAMIC ENTRY_ROOM
-	SIF !GMF_EFFECTIVE_MAXROOM(LOCAL_MAP)
-		RETURNF 0
-	SIF !GMF_ENTRANCE:LOCAL_MAP
-		RETURNF 0
-	ENTRY_ROOM = GET_ENTRANCE(LOCAL_MAP)
-	SIF AME36_SCHEDULE_AREA(ENTRY_ROOM) != LOCAL_MAP || !GRAPH_NODE_EXISTS(ENTRY_ROOM)
-		RETURNF 0
-	RETURNF ENTRY_ROOM
-
-;==================================================
-;同区移动两端都须为实际房间，不能把两个无效地点视作同区
-;==================================================
-@AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC FROM_PLACE
-	#DIM DYNAMIC TO_PLACE
-	#DIM DYNAMIC LOCAL_MAP
-	LOCAL_MAP = AME36_SCHEDULE_AREA(FROM_PLACE)
-	RETURNF LOCAL_MAP >= 0 && AME36_SCHEDULE_AREA(TO_PLACE) == LOCAL_MAP
-
-;==================================================
-;逐步检查同区连接及指定角色的通行权。恢复本体的移动拒绝提示
-;==================================================
-@AME36_SCHEDULE_CAN_ENTER(CHARA, FROM_PLACE, TO_PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC FROM_PLACE
-	#DIM DYNAMIC TO_PLACE
-	#DIM DYNAMIC OLD_MESSAGE
-	#DIM DYNAMIC ALLOWED
-	SIF !AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE) || !(CAN_MOVE(FROM_PLACE, TO_PLACE) & 1)
-		RETURNF 0
-	SIF !GRAPH_NODE_EXISTS(TO_PLACE)
-		RETURNF 0
-	IF CHARA == GETCHARA(36) && !CFLAG:CHARA:HAS_MET_AMER && GET_MAPID(TO_PLACE) == MAP地底
-		SIF !AME36_PREMEET_ROOM(TO_PLACE)
-			RETURNF 0
-	ENDIF
-	OLD_MESSAGE = TFLAG:MOVE_DENIAL_AMER
-	ALLOWED = MAP_CAN_MOVE(TO_PLACE, CHARA)
-	TFLAG:MOVE_DENIAL_AMER = OLD_MESSAGE
-	RETURNF ALLOWED
-
-;==================================================
-;先排除同区内不可达的点对，再取下一步。本体完整路径保留在RESULT中
-;==================================================
-@AME36_ROUTE_NEXT_PLACE(FROM_PLACE, TO_PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC FROM_PLACE
-	#DIM DYNAMIC TO_PLACE
-	SIF FROM_PLACE == TO_PLACE || !AME36_SCHEDULE_SAME_MAP(FROM_PLACE, TO_PLACE)
-		RETURNF 0
-	SIF MOVEMENT_DISTANCE(FROM_PLACE, TO_PLACE) <= 0
-		RETURNF 0
-	RETURNF MAX(0, MOVEMENT_NEXT_LOCATIONS(FROM_PLACE, TO_PLACE))
-
-;==================================================
-;读取一次移动可用性。FOR_WORK为一时赶路，二仅供在岗采购换站，允许保持工作状态
-;==================================================
-@AME36_SCHEDULE_CAN_TRAVEL(CHARA, FOR_WORK = 0)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC FOR_WORK
-	SIF FLAG:TIMESTOP_AMER || MOVEMENTスキップ判定(CHARA) || IS_GAP_GUEST(CHARA)
-		RETURNF 0
-	SIF CFLAG:CHARA:ASLEEP_AMER || CFLAG:CHARA:DOWN_AMER || TCVAR:CHARA:DRUNK_AMER || CFLAG:CHARA:SNUGGLE_AMER
-		RETURNF 0
-	SIF (FOR_WORK != 2 && (CFLAG:CHARA:ACTION_AMER == 5 || 仕事中チェック(CHARA))) || CFLAG:CHARA:BANQUET_PARTICIPATION_AMER || ADD_BANQUET_PREVENT_MOVEMENT(CHARA)
-		RETURNF 0
-	SIF CFLAG:CHARA:HOSTED_AMER || CFLAG:CHARA:SEX_AMER || CFLAG:CHARA:FOLLOWING_AMER || IS_DATING_WITH_PLAYER(CHARA)
-		RETURNF 0
-	SIF !IS_ACTIVE(CHARA) || (!FOR_WORK && !BETWEENTIME(CFLAG:CHARA:WAKE_TIME_AMER, CFLAG:CHARA:RETURN_HOME_TIME_AMER))
-		RETURNF 0
-	IF CFLAG:CHARA:DELAY_AMER
-		SIF !FOR_WORK || !AME36_WAKE_DELAY(CHARA)
-			RETURNF 0
-	ENDIF
-	RETURNF 1
 
 ;==================================================
 ;清除已经完成或失效的路线
@@ -586,16 +465,6 @@
 	RETURN 0
 
 ;==================================================
-;只有晨间首次清醒后与起床延迟同步递减的部分可以被工作覆盖
-;==================================================
-@AME36_WAKE_DELAY(CHARA)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	RETURNF AME36_WAKE_LIMIT > TIME:MINUTES_AMER && CFLAG:CHARA:DELAY_AMER == AME36_WAKE_LIMIT - TIME:MINUTES_AMER
-
-;==================================================
 ;识别本体起床后的六十分钟停留。未醒、特殊留宿与其他延迟均不作为自由出发许可
 ;==================================================
 @AME36_SCHEDULE_WAKE(CHARA)
@@ -723,39 +592,6 @@
 			TCVAR:CHARA:VISIT_APPROACH_AMER = GUARD_POINT
 	ENDIF
 	RETURN 1
-
-;==================================================
-;初见前真实地底房间。零禁入，一可停留，二室内过路，三室外过路，四为其他通行点
-;==================================================
-@AME36_PREMEET_ROOM(PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC PLACE
-	SELECTCASE PLACE
-		CASE P921澡堂, P922更衣间, P934温泉
-			RETURNF 0
-		CASE P912阿燐私室, P928灼热地狱遗迹, P920书斋, P925薔薇园, P933酒场
-			RETURNF 1
-		CASE P905一层走廊, P909厨房, P913食堂, P914二层走廊
-			RETURNF 2
-		CASE P901地灵殿前, P923后院, P926中庭, P931大街, P932后街
-			RETURNF 3
-	ENDSELECT
-	SIF AME36_SCHEDULE_AREA(PLACE) == MAP地底 && GRAPH_NODE_EXISTS(PLACE)
-		RETURNF 4
-	RETURNF 0
-
-;==================================================
-;自由活动、救援和普通工作选择去向时才读面识。切换资格不重建当日表
-;==================================================
-@AME36_SCHEDULE_CAN_STOP(CHARA, PLACE)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#FUNCTION
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC PLACE
-	RETURNF CFLAG:CHARA:HAS_MET_AMER || AME36_PREMEET_ROOM(PLACE) == 1
 
 ;==================================================
 ;在日初来访抽选前及每次重设口上标记时应用。面识后沿用已有住处偏好
