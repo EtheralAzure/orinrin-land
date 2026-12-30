@@ -22,13 +22,13 @@
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
-;MAX_DIARY_PAGE:36:0　角色号36的日记的最大页数　最大是101（1～100）
-;DIARY:36:YY　　　　　角色号码36，日记编号YY的日记阅读情况
+;MAX_DIARY_PAGE:TARGET:0　角色号36的日记的最大页数　最大是101（1～100）
+;DIARY:TARGET:YY　　　　　角色号码36，日记编号YY的日记阅读情况
 ;　　 3=未読　　　　　在晚上不会被广播。用[读日记]读后才会显示已读。
 ;　　 2=未読　　　　　在晚上会被广播。在被读之前，[读日记]是不能读的。读了就会变成已读。
 ;　　 1=既読　　　　　在晚上不会被广播，为已读状态。通过[读日记]来阅读。
 ;　　 0=未解锁	　　　未解禁。
-;PAGESET:36:YY　　　　角色号36的实际在YY页写了编号为什么值的日记。
+;PAGESET:TARGET:YY　　　　角色号36的实际在YY页写了编号为什么值的日记。
 ;※※※※※※※※※※※※※※※※※※※※※※※※※※※※
 
 ;==================================================
@@ -64,7 +64,7 @@ RETURN 1
 ;好感度几乎不变的日子持续的话。
 ;写让人觉得“你”的态度很冷淡的日记
 ;--------------------------------------------------
-; SIF CFLAG:36:FAVOR_AMER <= LAST_LP+3
+; SIF CFLAG:TARGET:FAVOR_AMER <= LAST_LP+3
 ;   NOTOUCH_DAY ++
 
 ;==================================================
@@ -109,13 +109,13 @@ ENDIF
 
 
 ;--------------------------------------------------
-;这里进行DIARY:36:YY的更新。
-;※DIARY:36:0号不要使用。
+;这里进行DIARY:TARGET:YY的更新。
+;※DIARY:TARGET:0号不要使用。
 ;
 ;在这里填写通用发生条件
 ;各指令的发生条件请在m_kojo的各文件中追加
 ;
-;基本上发生条件要加入"DIARY:36:YY == 0"。
+;基本上发生条件要加入"DIARY:TARGET:YY == 0"。
 ;否则就会写同样的日记。
 ;
 ;〇未读(2)时(基本)
@@ -128,36 +128,36 @@ ENDIF
 ;--------------------------------------------------
 ;例１)初対面
 ;--------------------------------------------------
-;SIF DIARY:36:YY == 0 && CFLAG:36:HAS_MET_AMER
-;	DIARY:36:YY = 2
+;SIF DIARY:TARGET:YY == 0 && CFLAG:TARGET:HAS_MET_AMER
+;	DIARY:TARGET:YY = 2
 
 ;--------------------------------------------------
 ;〇变为未读(3)时(应用)
 ;未读(3)的话就不会作为每日事件来读，而是在写的时候通过[读日记]来读。
 ;只要MASTER不读日记就不会被读，一天也有被设置多页的情况。
-;要变成未读(3)，必须在标志中加入3的基础上，进行CALL CHARA_DIARY_PAGESETTING(36, YY)
+;要变成未读(3)，必须在标志中加入3的基础上，进行CALL CHARA_DIARY_PAGESETTING(TARGET, YY)
 ;--------------------------------------------------
 
 ;--------------------------------------------------
 ;例２）好感度100以上
 ;--------------------------------------------------
-;IF DIARY:36:YY == 0 && CFLAG:36:FAVOR_AMER >= 100
-;	DIARY:36:YY = 3
-;	CALL CHARA_DIARY_PAGESETTING(36, YY)
+;IF DIARY:TARGET:YY == 0 && CFLAG:TARGET:FAVOR_AMER >= 100
+;	DIARY:TARGET:YY = 3
+;	CALL CHARA_DIARY_PAGESETTING(TARGET, YY)
 ;ENDIF
 
 ;--------------------------------------------------
 ;例3)例2的日记被阅读后，好感度超过1000
 ;如果这样做的话，还会发生在读YY之后马上写入ZZ的事情。
 ;--------------------------------------------------
-;IF DIARY:36:ZZ == 0 && DIARY:36:YY == 1 && CFLAG:36:FAVOR_AMER >= 1000
-;	DIARY:36:ZZ = 3
-;	CALL CHARA_DIARY_PAGESETTING(36, ZZ)
+;IF DIARY:TARGET:ZZ == 0 && DIARY:TARGET:YY == 1 && CFLAG:TARGET:FAVOR_AMER >= 1000
+;	DIARY:TARGET:ZZ = 3
+;	CALL CHARA_DIARY_PAGESETTING(TARGET, ZZ)
 ;ENDIF
 
 ;--------------------------------------------------
 ;多管闲事的注释
-;因为初吻基本上全员都有[无接吻经验]，"!TALENT:36:NOT_KISSED_AMER”可以判定。
+;因为初吻基本上全员都有[无接吻经验]，"!TALENT:TARGET:NOT_KISSED_AMER”可以判定。
 ;约会回来的接吻想显示日记的话，也可以在约会回来的接吻口上中设置变量。
 ;这种情况下，要注意不要和一般的丧失初吻的情况重复。
 ;因为处女丧失在初期设定中也有处女丧失的情况，所以在处女丧失时设置变量比较好。
@@ -165,7 +165,7 @@ ENDIF
 ;为了正确测量日期，需要另外的标记。比如第一次见面的日子
 ;MAXPAGE 最大页数的计入
 ;--------------------------------------------------
-MAX_DIARY_PAGE:36:0 = 1
+MAX_DIARY_PAGE:TARGET:0 = 1
 
 ;==================================================
 ;日記の内容
@@ -180,6 +180,10 @@ MAX_DIARY_PAGE:36:0 = 1
 #DIM PAGENUM
 #DIMS MODE
 #DIM PAGECOUNT
+#DIM DYNAMIC ORIN_INDEX
+ORIN_INDEX = GETCHARA(36)
+SIF ORIN_INDEX < 0
+	RETURN 0
 
 ;--------------------------------------------------
 ;如果有口上颜色指定，就取消注释
@@ -197,17 +201,17 @@ MAX_DIARY_PAGE:36:0 = 1
 ;--------------------------------------------------
 IF MODE == "デイリー"
 	IF GROUPMATCH(PAGENUM, 1) 
-		CALL PRINT_FACE, 36, "発情", "裸", "_1"
+		CALL PRINT_FACE, ORIN_INDEX, "発情", "裸", "_1"
 	ELSEIF GROUPMATCH(PAGENUM, 2)
-		CALL PRINT_FACE, 36, "笑顔", "服1"
+		CALL PRINT_FACE, ORIN_INDEX, "笑顔", "服1"
 	ELSEIF GROUPMATCH(PAGENUM, 3)
-		CALL PRINT_FACE, 36, "怒り"
+		CALL PRINT_FACE, ORIN_INDEX, "怒り"
 	ELSE
-		CALL PRINT_FACE, 36
+		CALL PRINT_FACE, ORIN_INDEX
 	ENDIF
 ENDIF
 
-PRINTFORMDL - %CALLNAME:36%の日記　PAGE.{PAGECOUNT} --------------------------------------------------------------------------------------
+PRINTFORMDL - %CALLNAME:ORIN_INDEX%の日記　PAGE.{PAGECOUNT} --------------------------------------------------------------------------------------
 PRINTL
 
 ;--------------------------------------------------
@@ -236,14 +240,18 @@ RETURN RESULT
 ;==================================================
 ;指令口上
 ;TFLAG:COM_DETAIL_AMER(看谁的日记)
-;TFLAG:COM_DETAIL_AMER 不是36的时候，是当着TARGET的面看别人的日记，要注意。
+;TFLAG:COM_DETAIL_AMER 不等于阿燐的登记下标的时候，是当着TARGET的面看别人的日记，要注意。
 ;PAGE是指所写的页数。
-;SHIRAHU(36)是角色36的状态是否正常。
+;SHIRAHU(ORIN_INDEX)是角色36的状态是否正常。
 ;==================================================
 @M_KOJO_AME_MESSAGE_COM_K36_406_1
 #LOCALSIZE 1
 #LOCALSSIZE 1
 #DIM PAGE
+#DIM DYNAMIC ORIN_INDEX
+ORIN_INDEX = GETCHARA(36)
+SIF ORIN_INDEX < 0
+	RETURN 0
 
 ;--------------------------------------------------
 ;以下是样本
@@ -255,12 +263,12 @@ FOR LOCAL, 0, MAX_DIARY_PAGE:(TFLAG:COM_DETAIL_AMER):0
 	ENDIF
 NEXT
 
-IF SHIRAHU(36) && TFLAG:COM_DETAIL_AMER == 36
+IF SHIRAHU(ORIN_INDEX) && TFLAG:COM_DETAIL_AMER == ORIN_INDEX
 	;--------------------------------------------------
 	;读完日记后的反应
 	;--------------------------------------------------
 	IF PAGE > 2
-		CALL SPTALK, 36,"通常",0,@"「把日记给她看……总觉得有点不好意思……」//%CALLNAME:36%目不转睛地盯着这边"
+		CALL SPTALK, ORIN_INDEX,"通常",0,@"「把日记给她看……总觉得有点不好意思……」//%CALLNAME:ORIN_INDEX%目不转睛地盯着这边"
 		;--------------------------------------------------
 		;带图像的对讲最多6行。
 		;--------------------------------------------------

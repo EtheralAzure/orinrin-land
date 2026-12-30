@@ -27,6 +27,11 @@
             SIF AME36_FALL_STATE() < 3
                 TFLAG:KOJO_COM_RESULT_AMER = -2
         CASE 350
+            ;--------------------------------------------------
+            ;酒店邀请回退时保留350，由普通指令覆写中止，避免改写成298
+            ;--------------------------------------------------
+            SIF QOL_TURN_SCOM() == 90
+                RETURN 0
             SIF AME36_FALL_STATE() < 4
                 TFLAG:KOJO_COM_RESULT_AMER = -2
         CASE 357
@@ -265,3 +270,27 @@
     	RETURN 1
     ENDIF
     RETURN 0
+
+;==================================================
+;酒店邀请只限制实际参加的目标阿燐。阶段满足后由本体确认、扣费和订房
+;==================================================
+@M_KOJO_AME_OVERRIDE_SCOM_K36_90
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    SIF CFLAG:TARGET:LOCATION_AMER != CFLAG:MASTER:LOCATION_AMER || !IS_PARTY_MEMBER(TARGET)
+        RETURN 安全失败值
+    IF AME36_FALL_STATE() < 4
+        PRINTFORMW %CALLNAME:TARGET%拒绝了进房间的邀请。
+        RETURN -1
+    ENDIF
+    RETURN 安全失败值
+
+;==================================================
+;本体在派生失败后清除特殊指令编号，仍可用本回合快照区分回退与主动选择的350
+;==================================================
+@M_KOJO_AME_OVERRIDE_COM_K36_350
+    #LOCALSIZE 1
+    #LOCALSSIZE 1
+    SIF QOL_TURN_SCOM() == 90
+        RETURN -1
+    RETURN 安全失败值

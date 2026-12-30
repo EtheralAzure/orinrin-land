@@ -234,11 +234,8 @@
 
 	IF IS_MEETING && !CFLAG:CHARA:HAS_MET_AMER
 		;--------------------------------------------------
-		;初见自带告辞，不再接通用台词或瞬移。原路线和下一步到期时间继续有效
+		;留在现场等本体判定初见。只结束本轮推进，保留目的地和下一步到期时间
 		;--------------------------------------------------
-		CALL AME36_ENCOUNTER_TRIGGER(CHARA, 0)
-		SIF RESULT
-			CALL AME36_VISIT_POLICY(CHARA)
 		RETURN 1
 	ENDIF
 	CALL AME36_ROUTE_RIDE_STEPS(CHARA, CFLAG:CHARA:LOCATION_AMER, AME36_ROUTE_PLACE)

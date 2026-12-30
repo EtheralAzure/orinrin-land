@@ -25,6 +25,7 @@
 	SATORI_HERE = AME36_SCHEDULE_AREA(PLACE) >= 0 && SAMEROOM(GETCHARA(49), TARGET)
 	ON_DATE = CHK_DATENOW(CFLAG:MASTER:TRAVEL_MAP_AMER) && HAS_DATE_PARTNER() && !IS_DATING_WITH_PLAYER(TARGET)
 	FROM_STOP = AME36_ENCOUNTER_FROM_STOP()
+	AME36_ENCOUNTER_STOP_ROOM = 0
 	ON_WAY = AME36_ENCOUNTER_ON_WAY(PLACE)
 
 	IF FROM_STOP
@@ -259,7 +260,15 @@
 	IF ORIN_ENTERS
 	ELSE
 		PRINTFORMW 「咳咳、%AME36_MASTERNAME()%，看够了嘛」
-		PRINTFORMDW %CALLNAME:MASTER%
+		PRINTFORMD  红发的少女
+		SELECTCASE PLACE
+			CASE 912
+				PRINTFORMDW 也不起身，只是坐正了几分
+				PRINTFORMW 「%AME36_MASTERNAME()%随随便便闯进咱的房间，也不打个招呼」
+				PRINTFORMW 「单单眼睛黏在咱身上、扯都扯不下来」
+				PRINTFORMDW %CALLNAME:MASTER%这才发现自己
+			CASEELSE
+		ENDSELECT
 	ENDIF
 	;--------------------------------------------------
 	;待写 C · 搭话与互报姓名｜全名与昵称，主角自然报上姓名，仍沿用小哥或大姐
@@ -296,7 +305,7 @@
 			;待写 D3 · 反将一军｜主角转移焦点与阿燐接话
 			;--------------------------------------------------
 	ENDSELECT
-	IF GET_HOME_MAP() == MAP地底
+	IF GET_HOME_MAP() == 9
 		;--------------------------------------------------
 		;待写 D · 住地底｜点明觉读心后告知了主角的时停能力
 		;--------------------------------------------------
@@ -330,35 +339,3 @@
 		;待写 E · 停留收尾｜不预设下一目的地
 		;--------------------------------------------------
 	ENDIF
-
-;==================================================
-;口上主动补初见。来源只覆盖本次调用，面识交给本体，仍同室才补当日招呼
-;==================================================
-@AME36_ENCOUNTER_TRIGGER(CHARA, FROM_STOP)
-	#LOCALSIZE 1
-	#LOCALSSIZE 1
-	#DIM DYNAMIC CHARA
-	#DIM DYNAMIC FROM_STOP
-	#DIM DYNAMIC OLD_TARGET
-	#DIM DYNAMIC PLACE
-	SIF AME36_ENCOUNTER_SOURCE || CFLAG:CHARA:HAS_MET_AMER || FLAG:TIMESTOP_AMER || GETBIT(FLAG:SNEAKING_AMER, 0)
-		RETURN 0
-	PLACE = CFLAG:CHARA:LOCATION_AMER
-	SIF CFLAG:MASTER:LOCATION_AMER != PLACE || CFLAG:CHARA:ASLEEP_AMER || CFLAG:MASTER:ASLEEP_AMER
-		RETURN 0
-	SIF AME36_SCHEDULE_AREA(PLACE) < 0 || !GRAPH_NODE_EXISTS(PLACE)
-		RETURN 0
-	OLD_TARGET = TARGET
-	AME36_ENCOUNTER_SOURCE = FROM_STOP ? 2 # 1
-	CALL SYOTAIMEN(CHARA)
-	AME36_ENCOUNTER_SOURCE = 0
-	TARGET = OLD_TARGET
-	SIF !CFLAG:CHARA:HAS_MET_AMER
-		RETURN 0
-	IF CFLAG:CHARA:LOCATION_AMER == PLACE && CFLAG:MASTER:LOCATION_AMER == PLACE
-		TCVAR:CHARA:GREETED_NOW_AMER = 1
-		AME36_PLAN_TOGETHER = 1
-		CALL FirstMeetToday(CHARA)
-		TARGET = OLD_TARGET
-	ENDIF
-	RETURN 1
